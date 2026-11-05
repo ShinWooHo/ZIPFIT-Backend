@@ -1,0 +1,22 @@
+name: zipfit
+services:
+  db:
+    image: mariadb:12.2.2
+    container_name: zipfit-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: ${DB_NAME}
+      MARIADB_USER: ${DB_USER}
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      TZ: Asia/Seoul
+
+
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - zipfit-data:/var/lib/mysql
+      - ./db/init:/docker-entrypoint-initdb.d
+volumes:
+  zipfit-data:
