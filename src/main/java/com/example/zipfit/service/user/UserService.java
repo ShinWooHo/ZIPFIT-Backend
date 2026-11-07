@@ -3,8 +3,10 @@ package com.example.zipfit.service.user;
 import com.example.zipfit.common.exception.BusinessException;
 import com.example.zipfit.common.exception.ErrorCode;
 import com.example.zipfit.dto.user.request.SignupRequest;
+import com.example.zipfit.entity.NotificationSetting;
 import com.example.zipfit.entity.User;
 import com.example.zipfit.entity.enums.MaritalStatus;
+import com.example.zipfit.repository.notification.NotificationSettingRepository;
 import com.example.zipfit.repository.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,6 +28,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder; // 비밀번호 암호화
+    private final NotificationSettingRepository notificationSettingRepository;
 
     /**
      * 회원가입 (POST /auth/signup, API 27)
@@ -75,6 +78,21 @@ public class UserService {
 
         // 저장 후 DB에서 붙은 회원 번호 리턴
         userRepository.save(user);
+        // 알림 설정도 같이 저장 (이메일로 받음. 체크 안했으면 알림 꺼짐)
+        NotificationSetting notificationSetting = NotificationSetting.createForSignup(user.getId(), user.getEmail(), request.notificationAgreed());
+        // 알림 설정 저장
+        notificationSettingRepository.save(notificationSetting);
+        // 새로 만든 회원 번호 리턴
         return user.getId();
+    }
+
+    /**
+     * 이메일 중복 확인 (GET /auth/check-email, API 28)
+     * 이미 가입된 이메일이면 예외, 아니면 사용 가능
+     */
+    public void checkEmail(String email) {
+        if (userRepository.existsByEmail(email)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
+        }
     }
 }
