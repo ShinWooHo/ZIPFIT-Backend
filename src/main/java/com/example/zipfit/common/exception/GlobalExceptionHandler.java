@@ -3,12 +3,16 @@ package com.example.zipfit.common.exception;
 import com.example.zipfit.common.response.ApiResponse;
 import com.example.zipfit.common.response.FieldErrorDetail;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -71,5 +75,24 @@ public class GlobalExceptionHandler {
         ErrorCode errorCode = ErrorCode.INTERNAL_ERROR;
 
         return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode));
+    }
+
+    /**
+     * 주소 값(@RequestParam 등) 검사 실패 처리
+     * 예: /auth/check-email?email=dd -> 400 + errors
+     */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ApiResponse<Void>> handlerMethodValidation(HandlerMethodValidationException e) {
+        ErrorCode errorCode = ErrorCode.INVALID_INPUT;
+
+        List<FieldErrorDetail> errors = new ArrayList<>();
+        for(ParameterValidationResult result : e.getParameterValidationResults()) {
+            String field = result.getMethodParameter().getParameterName();
+            for(MessageSourceResolvable error : result.getResolvableErrors()) {
+                errors.add(new FieldErrorDetail(field, error.getDefaultMessage()));
+            }
+        }
+
+        return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode, errors));
     }
 }

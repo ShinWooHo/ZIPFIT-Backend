@@ -45,4 +45,9 @@ public record SignupRequest (
          *
          */
         @AssertTrue(message = "개인정보 수집·이용에 동의해 주세요.")
-        boolean privacyAgreed) {}
+        boolean privacyAgreed,
+
+        /**
+         * [선택] 새 공고 알림 받기. 체크 안 되면 false
+         */
+        boolean notificationAgreed) {}
