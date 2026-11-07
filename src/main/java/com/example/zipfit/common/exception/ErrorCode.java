@@ -1,0 +1,29 @@
+package com.example.zipfit.common.exception;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+/**
+ * 프로젝트 전체 오류 목록
+ * 각 오류는 HTTP 상태 코드 + 화면에 보일 메시지
+ * 이름(name())이 응답 JSON의 "code"로 나감. 예) "DUPLICATE_EMAIL"
+ * 새 오류가 필요하면 담당 묶음(공통, 회원, 공고 등) 추가
+ * 사용: throw new BunsinessException(ErrorCode.DUPLICATE_EMAIL);
+ */
+@Getter
+@RequiredArgsConstructor
+public enum ErrorCode {
+
+    // 공통 (모든 기능에서 사용)
+    INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값을 확인해 주세요."),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 후 다시 시도해 주세요."),
+    INVALID_REQUEST_BODY(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않습니다."),
+
+    // 회원 (인증·회원가입 내 정보)
+    MARRIAGE_DATE_REQUIRED(HttpStatus.BAD_REQUEST, "기혼이면 혼인일을 입력해 주세요."),
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일 입니다.");
+
+    private final HttpStatus status; // 응답 HTTP 상태코드
+    private final String message;    // 화면에 보이는 메시지
+}

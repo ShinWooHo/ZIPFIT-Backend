@@ -1,4 +1,4 @@
-package com.example.zipfit.Controller;
+package com.example.zipfit.controller;
 
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;

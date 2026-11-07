@@ -1,7 +1,8 @@
+# 공통 설정
+# 환경별 설정은 application-환경이름.yaml에 따로 있음
+
 spring:
   application:
     name: ZIPFIT
   profiles:
     active: dev
-
-
