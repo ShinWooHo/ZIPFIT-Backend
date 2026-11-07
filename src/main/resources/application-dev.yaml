@@ -1,3 +1,7 @@
+# 개발(dev) 환경 설정
+# application.yaml에서 spring.profiles.active=dev로 이 파일을 읽음.
+# 비밀 값(DB 이름.계정.비밀번호)은 여기에 적지 않고 환경변수로 받음
+
 spring:
   datasource:
     url: jdbc:mariadb://localhost:3306/${DB_NAME}

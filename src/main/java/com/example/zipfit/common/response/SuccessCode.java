@@ -1,0 +1,25 @@
+package com.example.zipfit.common.response;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+/**
+ * 프로젝트 전체 성공 코드 목록
+ * 각 코드는 HTTP 상태 코드 + 화면에 보여줄 문구를 가짐.
+ * 이름(name())이 응답 JSON의 "code"로 나감. 예) "SIGNUP_SUCCESS"
+ * 새로 만드는 API는 담당 묶음 (회원, 공고) 추가
+ * 사용: ApiResponse.success(SuccessCode.SIGNUP_SUCCESS, data)
+ */
+@Getter
+@RequiredArgsConstructor
+public enum SuccessCode {
+
+    // 회원
+    SIGNUP_SUCCESS(HttpStatus.CREATED, "회원가입이 완료되었습니다."),
+    EMAIL_AVAILABLE(HttpStatus.OK, "사용할 수 있는 이메일 입니다."),
+    LOGIN_SUCCESS(HttpStatus.OK, "로그인 됐습니다.");
+
+    private final HttpStatus status;
+    private final String message;
+}
