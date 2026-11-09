@@ -22,7 +22,15 @@ public enum ErrorCode {
 
     // 회원 (인증·회원가입 내 정보)
     MARRIAGE_DATE_REQUIRED(HttpStatus.BAD_REQUEST, "기혼이면 혼인일을 입력해 주세요."),
-    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일 입니다.");
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일 입니다."),
+
+    // 인증
+    LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
+    EXPIRED_ACCESS_TOKEN(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다."),
+    INVALID_ACCESS_TOKEN(HttpStatus.UNAUTHORIZED, "유효하지 않은 인증 정보입니다."),
+    INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "다시 로그인해 주세요."),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다.");
 
     private final HttpStatus status; // 응답 HTTP 상태코드
     private final String message;    // 화면에 보이는 메시지
