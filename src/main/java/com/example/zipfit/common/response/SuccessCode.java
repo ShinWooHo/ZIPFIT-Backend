@@ -18,7 +18,10 @@ public enum SuccessCode {
     // 회원
     SIGNUP_SUCCESS(HttpStatus.CREATED, "회원가입이 완료되었습니다."),
     EMAIL_AVAILABLE(HttpStatus.OK, "사용할 수 있는 이메일 입니다."),
-    LOGIN_SUCCESS(HttpStatus.OK, "로그인 됐습니다.");
+    LOGIN_SUCCESS(HttpStatus.OK, "로그인 됐습니다."),
+
+    // 토큰
+    TOKEN_REFRESHED(HttpStatus.OK, "토큰이 재발급되었습니다.");
 
     private final HttpStatus status;
     private final String message;

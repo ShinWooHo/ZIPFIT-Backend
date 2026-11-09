@@ -6,3 +6,10 @@ spring:
     name: ZIPFIT
   profiles:
     active: dev
+
+# JWT 설정
+# 비밀키는 여기에 적지 않음. 환경변수 JWT_SECRET으로 받음
+jwt:
+  secret: ${JWT_SECRET}
+  access-token-validity: 30m  # 엑세스 토큰 만료 시간 30분
+  refresh-token-validity: 14d # 리프레시 토큰 만료 시간 14일

@@ -1,5 +1,4 @@
--- 집핏(ZIPFIT) 데이터베이스 v18 (영문 이름 + 한글 COMMENT)
--- MariaDB 12.x / MySQL 8 공용. 위에서부터 한 번에 실행하면 돼요.
+-- 집핏(ZIPFIT) 데이터베이스 (영문 이름 + 한글 COMMENT)
 
 CREATE TABLE review_log (
    review_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '검수 번호',
@@ -203,6 +202,16 @@ CREATE TABLE users (
    UNIQUE KEY uk_users_email (email)
 ) COMMENT='회원';
 
+CREATE TABLE refresh_token (
+   token_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '토큰 번호',
+   user_id   BIGINT   NOT NULL   COMMENT '회원 번호',
+   token_hash   CHAR(64)   NOT NULL   COMMENT '리프레시 토큰 해시(SHA-256)',
+   expires_at   DATETIME   NOT NULL   COMMENT '만료 일시',
+   created_at   DATETIME   NOT NULL   COMMENT '발급 일시',
+   PRIMARY KEY (token_id),
+   UNIQUE KEY uk_refresh_token_hash (token_hash)
+) COMMENT='리프레시 토큰';
+
 CREATE TABLE input_field (
    input_code   VARCHAR(40)   NOT NULL   COMMENT '입력 코드',
    label   VARCHAR(50)   NULL   COMMENT '화면 표시 이름',
@@ -239,12 +248,8 @@ ALTER TABLE notification_log ADD CONSTRAINT fk_notification_log_notice FOREIGN K
 ALTER TABLE chat_session ADD CONSTRAINT fk_chat_session_users FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE;
 ALTER TABLE chat_session ADD CONSTRAINT fk_chat_session_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id);
 ALTER TABLE chat_message ADD CONSTRAINT fk_chat_message_chat_session FOREIGN KEY (session_id) REFERENCES chat_session (session_id) ON DELETE CASCADE;
+ALTER TABLE refresh_token ADD CONSTRAINT fk_refresh_token_users FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE;
 
 CREATE INDEX idx_rule_notice ON eligibility_rule (notice_id);
 CREATE INDEX idx_notice_status_deadline ON notice (status, close_date);
 CREATE INDEX idx_answer_user_field ON user_answer (user_id, input_code);
-
--- ※ 아래 두 문장은 "원 공고 번호"를 어떻게 할지 팀에서 정한 뒤 사용하세요.
---   자기참조 연결로 가기로 하면 주석을 풀어서 실행하고, 연결 없이 가거나 칸을 없애면 쓰지 않아요.
--- ALTER TABLE notice ADD CONSTRAINT fk_notice_notice FOREIGN KEY (original_notice_id) REFERENCES notice (notice_id) ON DELETE SET NULL;
--- ALTER TABLE notice ADD CONSTRAINT ck_notice_original_not_self CHECK (original_notice_id IS NULL OR original_notice_id <> notice_id);
