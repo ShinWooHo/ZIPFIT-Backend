@@ -18,6 +18,7 @@ public enum ErrorCode {
     // 공통 (모든 기능에서 사용)
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값을 확인해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 후 다시 시도해 주세요."),
+    DATA_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "데이터를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요."), // DB에 연결할 수 없을 때 사용해요.
     INVALID_REQUEST_BODY(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않습니다."),
 
     // 회원 (인증·회원가입 내 정보)
