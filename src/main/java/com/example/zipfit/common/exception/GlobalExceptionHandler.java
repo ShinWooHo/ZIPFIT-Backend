@@ -4,6 +4,7 @@ import com.example.zipfit.common.response.ApiResponse;
 import com.example.zipfit.common.response.FieldErrorDetail;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DataAccessResourceFailureException; // DB에 연결할 수 없을 때 발생하는 예외예요.
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -63,6 +64,17 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode));
     }
+
+    /**
+     * DB 연결에 실패하면 잠시 데이터를 불러올 수 없다는 뜻의 HTTP 503을 보내요.
+     * 화면에는 공통 오류 코드 DATA_UNAVAILABLE을 보내고, 자세한 예외는 서버 로그에 남겨요.
+     */
+    @ExceptionHandler(DataAccessResourceFailureException.class) // 이 종류의 DB 오류는 아래 메서드가 처리해요.
+    public ResponseEntity<ApiResponse<Void>> handleDataUnavailable(DataAccessResourceFailureException e) { // DB를 사용할 수 없을 때 실행돼요.
+        log.warn("데이터 저장소를 사용할 수 없습니다.", e); // 자세한 원인은 서버 로그에 남겨요.
+        ErrorCode errorCode = ErrorCode.DATA_UNAVAILABLE; // 다시 시도할 수 있도록 503 응답을 골라요.
+        return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode)); // 상태 코드와 오류 이름을 JSON으로 돌려줘요.
+    } // DB 연결 실패 처리를 마쳐요.
 
     /**
      * 예상 못한 모든 예외 처리 (마지막 안전망)
