@@ -7,11 +7,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatStream;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 
 public class RefreshTokenServiceTest {
@@ -46,5 +49,26 @@ public class RefreshTokenServiceTest {
     void 같은_원문은_항상_같은_해시가_나온다() {
         assertThat(RefreshTokenService.hash("abc")).isEqualTo(RefreshTokenService.hash("abc"));
         assertThat(RefreshTokenService.hash("abc")).isNotEqualTo(RefreshTokenService.hash("abd"));
+    }
+
+
+    @Test
+    void 로그아웃하면_원문을_해시로_바꿔_찾아서_지운다() {
+        // DB에는 "raw-token"의 해시로 저장되어 있다 가정
+        RefreshToken saved = RefreshToken.create(7L, RefreshTokenService.hash("raw-token"), LocalDateTime.now().plusDays(1));
+        when(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash("raw-token")))
+                .thenReturn(Optional.of(saved));
+
+        service.revoke("raw-token");
+        verify(refreshTokenRepository).delete(saved);
+    }
+
+    @Test
+    void 없는_토큰으로_로그아웃해도_오류_없이_넘어간다() {
+        when(refreshTokenRepository.findByTokenHash(any())).thenReturn(Optional.empty());
+
+        service.revoke("unknown-token");
+
+        verify(refreshTokenRepository, never()).delete(any());
     }
 }

@@ -69,6 +69,18 @@ public class RefreshTokenService {
     }
 
     /**
+     * 로그아웃 시 리프레시 토큰 폐기 (POST /auth/logout)
+     * 받은 원문을 해시로 바꿔 DB에서 찾고, 있으면 지움,
+     * 없으면(이미 지워졌거나 만료 정리됨) 아무것도 안 함 -> 오류를 내지 않음
+     * 그 기기의 토큰 1줄만 지움 (다른 기기 로그인은 그대로 유지)
+     */
+    @Transactional
+    public void revoke(String rawToken) {
+        refreshTokenRepository.findByTokenHash(hash(rawToken))
+                .ifPresent(refreshTokenRepository::delete);
+    }
+
+    /**
      * 토큰 교체 결과 (회원 번호, 새 토큰 원문)
      */
     public record Rotation(Long userId, String newRawToken) {}
