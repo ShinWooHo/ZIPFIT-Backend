@@ -70,6 +70,20 @@ public class AuthService {
     }
 
     /**
+     * 로그아웃 (POST /auth/logout, API 31)
+     * 쿠키로 받은 리프레시 토큰을 DB에서 지움 -> 이 토큰으로는 더 이상 재발급 불가
+     * 쿠키가 없으면 지울 게 없으니 그냥 끝냄
+     * 액세스 토큰은 서버에 저장하지 않아서 지울 필요 X -> 프론트가 버리고, 30분 뒤 만료됨
+     */
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            return;
+        }
+        refreshTokenService.revoke(rawRefreshToken);
+    }
+
+    /**
      * 로그인 결과 (서비스 -> 컨트롤러)
      * 컨트롤러가 accessToken.expiresIn은 본문에, refreshToken은 쿠키에 나눠 담음
      */

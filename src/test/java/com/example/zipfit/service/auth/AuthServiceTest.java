@@ -89,4 +89,19 @@ public class AuthServiceTest {
                 .extracting("errorCode").isEqualTo(ErrorCode.LOGIN_FAILED);
         verify(refreshTokenService, never()).issue(any());
     }
+
+    @Test
+    void 쿠키가_있으면_로그아웃할_때_리프레시_토큰을_폐기한다() {
+        authService.logout("refresh-raw");
+
+        verify(refreshTokenService).revoke("refresh-raw");
+    }
+
+    @Test
+    void 쿠키가_없으면_로그아웃해도_아무것도_지우지_않는다() {
+        authService.logout(null); // 쿠키 자체가 없음
+        authService.logout(" ");  // 빈 값
+
+        verify(refreshTokenService, never()).revoke(any());
+    }
 }

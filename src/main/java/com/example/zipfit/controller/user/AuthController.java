@@ -87,4 +87,14 @@ public class AuthController {
                 .body(ApiResponse.success(successCode,
                         new LoginResponse(result.accessToken(), result.expiresIn())));
     }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(@CookieValue(name = RefreshTokenCookieFactory.COOKIE_NAME, required = false) String refreshToken) {
+        authService.logout(refreshToken);
+        SuccessCode successCode = SuccessCode.LOGOUT_SUCCESS;
+        return ResponseEntity.status(successCode.getStatus())
+                .header(HttpHeaders.SET_COOKIE,
+                        refreshTokenCookieFactory.delete().toString())
+                .body(ApiResponse.success(successCode, null));
+    }
 }
