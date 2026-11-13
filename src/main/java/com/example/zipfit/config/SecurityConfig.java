@@ -1,7 +1,7 @@
 package com.example.zipfit.config;
 
-import com.example.zipfit.security.JwtFilter;
-import com.example.zipfit.security.SecurityErrorResponder;
+import com.example.zipfit.jwt.JwtFilter;
+import com.example.zipfit.jwt.SecurityErrorResponder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
