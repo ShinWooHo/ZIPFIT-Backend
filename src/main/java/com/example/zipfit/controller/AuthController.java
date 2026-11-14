@@ -8,6 +8,7 @@ import com.example.zipfit.dto.auth.SignupRequestDto;
 import com.example.zipfit.jwt.RefreshTokenCookieFactory;
 import com.example.zipfit.service.AuthService;
 import com.example.zipfit.service.UserService;
+import com.example.zipfit.util.ResponseUtil;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -35,8 +36,7 @@ public class AuthController {
     @PostMapping("/signup")
     public ResponseEntity<ApiResponse<Long>> signup(@Valid @RequestBody SignupRequestDto request) {
         Long userId = userService.signup(request);
-        SuccessCode successCode = SuccessCode.SIGNUP_SUCCESS;
-        return ResponseEntity.status(successCode.getStatus()).body(ApiResponse.success(successCode, userId));
+        return ResponseUtil.success(SuccessCode.SIGNUP_SUCCESS, userId);
     }
 
     /**
@@ -50,8 +50,7 @@ public class AuthController {
             @Email(message = "이메일 형식이 올바르지 않습니다.")
             String email) {
         userService.checkEmail(email);
-        SuccessCode successCode = SuccessCode.EMAIL_AVAILABLE;
-        return ResponseEntity.status(successCode.getStatus()).body(ApiResponse.success(successCode, null));
+        return ResponseUtil.success(SuccessCode.EMAIL_AVAILABLE);
     }
 
     /**
