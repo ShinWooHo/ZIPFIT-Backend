@@ -14,6 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.zipfit.dto.lh.LhNoticeItem;
 import com.example.zipfit.domain.Notice;
+import com.example.zipfit.dto.lh.LhScheduleItem;
+import com.example.zipfit.dto.lh.LhFileItem;
+import com.example.zipfit.domain.NoticeFile;
+import com.example.zipfit.repository.NoticeFileRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +27,7 @@ public class NoticeCollectService {
 
     private final LhApiClient lhApiClient;
     private final NoticeRepository noticeRepository;
+    private final NoticeFileRepository noticeFileRepository;
 
     private LocalDateTime toDateTime(String text) {
         if (text == null || text.isBlank()) {
@@ -91,5 +96,44 @@ public class NoticeCollectService {
             System.out.println("=====" + page + "페이지 저장 완료=====");
         }
         return saved;
+    }
+
+    // 공고 하나의 상세 API를 불러 접수 시작·마감일을 채움
+    @Transactional
+    public void collectDetail(Long noticeId) {
+        Notice notice = noticeRepository.findById(noticeId).orElseThrow();   // DB에서 공고 꺼내기 (없으면 에러)
+
+        String body = lhApiClient.fetchNoticeDetail(
+                notice.getPanId(), notice.getSplInfTpCd(), notice.getCcrCnntSysDsCd(),
+                notice.getUppAisTpCd(), notice.getAisTpCd());
+        List<LhScheduleItem> schedules = lhApiClient.parseBlock(body, "dsSplScdl", LhScheduleItem.class);
+
+        LocalDateTime start = null;   // 가장 이른 접수 시작일
+        LocalDateTime end = null;     // 가장 늦은 접수 마감일
+        for (LhScheduleItem s : schedules) {
+            LocalDateTime st = toDateTime(s.applyStart());
+            LocalDateTime ed = toDateTime(s.applyEnd());
+            if (st != null && (start == null || st.isBefore(start))) start = st;   // 더 이르면 교체
+            if (ed != null && (end == null || ed.isAfter(end))) end = ed;           // 더 늦으면 교체
+        }
+
+        notice.updateFromDetail(start, end);   // 값만 바꾸면 끝나는 시점에 자동 UPDATE
+
+        List<LhFileItem> files = lhApiClient.parseBlock(body, "dsAhflInfo", LhFileItem.class);
+        int newFiles = 0;   // 이번에 새로 저장한 파일 수
+        for (LhFileItem f : files) {
+            // 주소가 없거나 이미 저장된 파일이면 건너뜀
+            if (f.url() == null || noticeFileRepository.existsByNoticeAndFileUrl(notice, f.url())) {
+                continue;
+            }
+            noticeFileRepository.save(NoticeFile.builder()
+                    .notice(notice)
+                    .fileRole(f.fileRole())
+                    .fileName(f.fileName())
+                    .fileUrl(f.url())
+                    .build());
+            newFiles++;
+        }
+        System.out.println("===== 상세 저장: " + start + " ~ " + end + ", 새 첨부 " + newFiles + "개 =====");
     }
 }
