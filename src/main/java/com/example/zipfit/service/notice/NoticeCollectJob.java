@@ -1,0 +1,35 @@
+package com.example.zipfit.service.notice;
+
+import com.example.zipfit.domain.Notice;
+import com.example.zipfit.repository.NoticeRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+/** 수집 작업 묶음. 서비스 바깥에서 불러야 @Transactional이 공고마다 따로 걸림 */
+@Component
+@RequiredArgsConstructor
+public class NoticeCollectJob {
+
+    private final NoticeRepository noticeRepository;
+    private final NoticeCollectService noticeCollectService;
+
+    // DB의 모든 공고에 상세 수집을 돌림 (하나 실패해도 나머지는 계속)
+    public void collectAllDetails() {
+        List<Notice> notices = noticeRepository.findAll();
+        int ok = 0;     // 성공한 공고 수
+        int fail = 0;   // 실패한 공고 수
+        for (Notice n : notices) {
+            try {
+                noticeCollectService.collectDetail(n.getId());   // 공고 하나 = 트랜잭션 하나
+                ok++;
+            } catch (Exception e) {
+                fail++;
+                // 에러 메시지엔 요청 주소(키 포함)가 섞일 수 있어서 에러 종류 이름만 찍음
+                System.out.println("===== 상세 실패: 공고 " + n.getId() + ", " + e.getClass().getSimpleName() + " =====");
+            }
+        }
+        System.out.println("===== 상세 전체: 성공 " + ok + ", 실패 " + fail + " / 총 " + notices.size() + " =====");
+    }
+}

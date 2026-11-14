@@ -106,7 +106,7 @@ public class LhApiClient {
      tp 공고유형
      */
 
-    public String fetchNoticeList(String startDate, String endDate, String uppAisTpCd, int page) {   // ← 새로: int page
+    public String fetchNoticeList(String startDate, String endDate, String uppAisTpCd, int page) {   // page: 몇페이지인지
         return getWithRetry(baseUrl + "/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"      // 재시도 붙은 호출로 목록 요청
                         + "?serviceKey={key}&PG_SZ=10&PAGE={page}"                  // 키, 한 페이지 10개, 페이지 번호
                         + "&PAN_ST_DT={st}&PAN_ED_DT={ed}&UPP_AIS_TP_CD={tp}",     // 시작일, 마감일, 공고유형
