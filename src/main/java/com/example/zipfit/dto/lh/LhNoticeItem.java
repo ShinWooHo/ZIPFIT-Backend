@@ -32,6 +32,8 @@ public record LhNoticeItem(
 
         @JsonProperty("PAN_SS") String status,
 
-        @JsonProperty("DTL_URL") String detailUrl
+        @JsonProperty("DTL_URL") String detailUrl,
+
+        @JsonProperty("ALL_CNT") String allCount
 ) {
 }

@@ -157,6 +157,12 @@ public class Notice {
         this.status = status;
     }
 
+    // 상세 API에서 받은 접수 시작·마감일 채우기
+    public void updateFromDetail(LocalDateTime applyStartDate, LocalDateTime applyEndDate) {
+        this.applyStartDate = applyStartDate;
+        this.applyEndDate = applyEndDate;
+    }
+
     // DB에 처음 INSERT되기 직전에 JPA가 자동으로 불러옴.
     @PrePersist
     void onCreate() {

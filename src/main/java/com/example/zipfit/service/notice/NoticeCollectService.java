@@ -66,12 +66,30 @@ public class NoticeCollectService {
 
     @Transactional
     public int collect(String startDate, String endDate, String uppAisTpCd) {
-        String body = lhApiClient.fetchNoticeList(startDate, endDate, uppAisTpCd);
+        String body = lhApiClient.fetchNoticeList(startDate, endDate, uppAisTpCd, 1);
         List<LhNoticeItem> items = lhApiClient.parseNoticeList(body);
 
-        for (LhNoticeItem item : items) {
-            saveOrUpdate(item);
+        int allCount = 0;
+        if (!items.isEmpty()) {
+            allCount = Integer.parseInt(items.get(0).allCount());
         }
-        return items.size();
+
+        int totalPages = (allCount + 9) / 10;
+
+        System.out.println("=====전체 " + allCount + "개, " + totalPages + "페이지=====");
+
+        int saved = 0;
+        for (int page = 1; page <= totalPages; page++) {
+            if (page > 1) {
+                body = lhApiClient.fetchNoticeList(startDate, endDate, uppAisTpCd, page);
+                items = lhApiClient.parseNoticeList(body);
+            }
+            for (LhNoticeItem item : items) {
+                saveOrUpdate(item);
+                saved++;
+            }
+            System.out.println("=====" + page + "페이지 저장 완료=====");
+        }
+        return saved;
     }
 }
