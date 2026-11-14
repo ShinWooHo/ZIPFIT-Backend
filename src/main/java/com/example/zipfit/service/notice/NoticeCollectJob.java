@@ -32,4 +32,23 @@ public class NoticeCollectJob {
         }
         System.out.println("===== 상세 전체: 성공 " + ok + ", 실패 " + fail + " / 총 " + notices.size() + " =====");
     }
+
+    // DB의 모든 공고에 공급정보 수집을 돌림 (하나 실패해도 나머지는 계속)
+    public void collectAllSupplies(){
+        List<Notice> notices = noticeRepository.findAll();
+        int ok = 0;
+        int fail = 0;
+        for(Notice n : notices){
+            try {
+                //공고 하나 = 트랜잭션 하나
+                noticeCollectService.collectSupply(n.getId());
+                ok++;
+            }catch (Exception e){
+                fail++;// 키 섞이면 골아파지니까 에러 종류만 찍기
+                System.out.println("===== 공급 실패 : 공고" + n.getId()
+                        + ", " + e.getClass().getSimpleName() + "=====");
+            }
+        }
+        System.out.println("===== 공급 전체: 성공 " + ok + "실패 " + fail + "/ 총 " + notices.size() + " =====");
+    }
 }

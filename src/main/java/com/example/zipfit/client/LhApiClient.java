@@ -128,4 +128,17 @@ public class LhApiClient {
                         + "&UPP_AIS_TP_CD={upp}&AIS_TP_CD={ais}",                          // 공고유형·세부유형 코드
                 apiKey, panId, splInfTpCd, ccrCnntSysDsCd, uppAisTpCd, aisTpCd);           // 받아 채우기
     }
+
+    /**
+     공고 공급정보 조회 (API #3에서 씀)
+     상세와 같은 코드 5개를 넘김
+     */
+    public String fetchSupplyInfo(String panId, String splInfTpCd, String ccrCnntSysDsCd,
+                                  String uppAisTpCd, String aisTpCd) {
+        return getWithRetry(baseUrl + "/lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1"   // 공급정보 API 주소
+                        + "?serviceKey={key}&PAN_ID={pan}"
+                        + "&SPL_INF_TP_CD={spl}&CCR_CNNT_SYS_DS_CD={ccr}"
+                        + "&UPP_AIS_TP_CD={upp}&AIS_TP_CD={ais}",
+                apiKey, panId, splInfTpCd, ccrCnntSysDsCd, uppAisTpCd, aisTpCd);
+    }
 }

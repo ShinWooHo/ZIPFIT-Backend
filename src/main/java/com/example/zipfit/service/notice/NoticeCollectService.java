@@ -18,6 +18,9 @@ import com.example.zipfit.dto.lh.LhScheduleItem;
 import com.example.zipfit.dto.lh.LhFileItem;
 import com.example.zipfit.domain.NoticeFile;
 import com.example.zipfit.repository.NoticeFileRepository;
+import com.example.zipfit.dto.lh.LhSupplyItem;
+import com.example.zipfit.domain.SupplyUnit;
+import com.example.zipfit.repository.SupplyUnitRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -28,12 +31,25 @@ public class NoticeCollectService {
     private final LhApiClient lhApiClient;
     private final NoticeRepository noticeRepository;
     private final NoticeFileRepository noticeFileRepository;
+    private final SupplyUnitRepository supplyUnitRepository;
 
     private LocalDateTime toDateTime(String text) {
         if (text == null || text.isBlank()) {
             return null;
         }
         return LocalDate.parse(text, DOT_DATE).atStartOfDay();
+    }
+
+    // 글자를 숫자로 바꿈. 비었거나 숫자가 아니면 null (모름으로 둠)
+    private Integer toInt(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(text.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private Notice toNotice(LhNoticeItem item) {
@@ -96,6 +112,32 @@ public class NoticeCollectService {
             System.out.println("=====" + page + "페이지 저장 완료=====");
         }
         return saved;
+    }
+
+    // 공고 하나의 공급정보(단지·주택형·세대수)를 저장
+    @Transactional
+    public void collectSupply(Long noticeId) {
+        Notice notice = noticeRepository.findById(noticeId).orElseThrow();
+
+        // 이미 저장한 공고면 건너뜀 (공급 줄에는 고유 키가 없어서 공고 단위로 막음)
+        if (supplyUnitRepository.existsByNotice(notice)) {
+            return;
+        }
+
+        String body = lhApiClient.fetchSupplyInfo(
+                notice.getPanId(), notice.getSplInfTpCd(), notice.getCcrCnntSysDsCd(),
+                notice.getUppAisTpCd(), notice.getAisTpCd());
+        List<LhSupplyItem> items = lhApiClient.parseBlock(body, "dsList01", LhSupplyItem.class);
+
+        for (LhSupplyItem item : items) {
+            supplyUnitRepository.save(SupplyUnit.builder()
+                    .notice(notice)
+                    .complexName(item.complexName())
+                    .houseType(item.houseType())
+                    .supplyCount(toInt(item.supplyCount()))
+                    .build());
+        }
+        System.out.println("===== 공급정보 저장: " + items.size() + "줄 =====");
     }
 
     // 공고 하나의 상세 API를 불러 접수 시작·마감일을 채움
