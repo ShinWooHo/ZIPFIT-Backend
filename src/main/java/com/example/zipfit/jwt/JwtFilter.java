@@ -80,8 +80,9 @@ public class JwtFilter extends OncePerRequestFilter {
      * 권한: ROLE_USER / ROLE_ADMIN -> hasRole("ADMIN") 같은 검사에 사용
      */
     private void authenticate(JwtProvider.AccessTokenInfo info) {
+        JwtPrincipal principal = new JwtPrincipal(info.userId(), info.role());
         List<SimpleGrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_" + info.role().name()));
-        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(info.userId(), null, authorities);
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(principal, null, authorities);
+        SecurityContextHolder.getContext().setAuthentication(authenticationToken);
     }
 }

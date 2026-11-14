@@ -4,7 +4,9 @@ import com.example.zipfit.dto.ApiResponse;
 import com.example.zipfit.constant.SuccessCode;
 import com.example.zipfit.dto.input.FindAllBasicInputFieldResponseDto;
 import com.example.zipfit.service.InputFieldService;
+import com.example.zipfit.util.ResponseUtil;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -24,8 +26,8 @@ public class InputFieldController {
     // 서비스가 조회와 검증을 끝내면 공통 성공 응답의 data에 항목 목록을 넣는다.
     // 서비스가 던진 예외는 GlobalExceptionHandler에서 오류 응답으로 변환한다.
     @GetMapping("/input-fields")
-    public ApiResponse<List<FindAllBasicInputFieldResponseDto>> getBasicInputFields() {
-        return ApiResponse.success(
+    public ResponseEntity<ApiResponse<List<FindAllBasicInputFieldResponseDto>>> getBasicInputFields() {
+        return ResponseUtil.success(
                 SuccessCode.BASIC_INPUT_FIELDS_FETCHED,
                 inputFieldService.getBasicInputFields()
         );
