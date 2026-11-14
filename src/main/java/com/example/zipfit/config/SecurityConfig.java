@@ -2,6 +2,7 @@ package com.example.zipfit.config;
 
 import com.example.zipfit.jwt.JwtFilter;
 import com.example.zipfit.jwt.SecurityErrorResponder;
+import com.example.zipfit.jwt.SecurityPaths;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -59,9 +60,9 @@ public class SecurityConfig {
                         .accessDeniedHandler(securityErrorResponder))
                 // 로그인 없이 허용: 인증 (회원가입 등), 헬스 체크, 오류 응답
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/**", "/api/health", "/error").permitAll()
+                        .requestMatchers(SecurityPaths.PUBLIC).permitAll()
                         // 관리자 전용 API
-                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        .requestMatchers(SecurityPaths.ADMIN).hasRole("ADMIN")
                         // 그 밖에 모든 주소 로그인 필요
                         .anyRequest().authenticated())
                 // 기본 로그인 필터보다 먼저 JWT 필터 실행
