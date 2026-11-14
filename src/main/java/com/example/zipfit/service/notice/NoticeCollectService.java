@@ -1,7 +1,7 @@
 package com.example.zipfit.service.notice;
 
 import com.example.zipfit.client.LhApiClient;
-import com.example.zipfit.repository.notice.NoticeRepository;
+import com.example.zipfit.repository.NoticeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -13,7 +13,7 @@ import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.zipfit.dto.lh.LhNoticeItem;
-import com.example.zipfit.entity.Notice;
+import com.example.zipfit.domain.Notice;
 
 @Service
 @RequiredArgsConstructor
