@@ -1,4 +1,4 @@
-package com.example.zipfit.service.notice;
+package com.example.zipfit.service;
 
 import com.example.zipfit.client.LhApiClient;
 import com.example.zipfit.repository.NoticeRepository;
