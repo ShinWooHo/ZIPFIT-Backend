@@ -33,6 +33,7 @@ public enum ErrorCode {
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "다시 로그인해 주세요."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
 
+    // 기본 입력 항목 조회에 실패했을 때 사용하는 오류 코드
     INPUT_FIELDS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "기본 입력 항목을 불러올 수 없습니다.");
 
     private final HttpStatus status; // 응답 HTTP 상태코드
