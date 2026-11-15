@@ -1,0 +1,181 @@
+package com.example.zipfit.service;
+
+import com.example.zipfit.client.LhApiClient;
+import com.example.zipfit.repository.NoticeRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Optional;
+import java.util.List;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.example.zipfit.dto.lh.LhNoticeItem;
+import com.example.zipfit.domain.Notice;
+import com.example.zipfit.dto.lh.LhScheduleItem;
+import com.example.zipfit.dto.lh.LhFileItem;
+import com.example.zipfit.domain.NoticeFile;
+import com.example.zipfit.repository.NoticeFileRepository;
+import com.example.zipfit.dto.lh.LhSupplyItem;
+import com.example.zipfit.domain.SupplyUnit;
+import com.example.zipfit.repository.SupplyUnitRepository;
+
+@Service
+@RequiredArgsConstructor
+public class NoticeCollectService {
+
+    private static final DateTimeFormatter DOT_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
+
+    private final LhApiClient lhApiClient;
+    private final NoticeRepository noticeRepository;
+    private final NoticeFileRepository noticeFileRepository;
+    private final SupplyUnitRepository supplyUnitRepository;
+
+    private LocalDateTime toDateTime(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        return LocalDate.parse(text, DOT_DATE).atStartOfDay();
+    }
+
+    // 글자를 숫자로 바꿈. 비었거나 숫자가 아니면 null (모름으로 둠)
+    private Integer toInt(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(text.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Notice toNotice(LhNoticeItem item) {
+        return Notice.builder()
+                .source("LH")
+                .panId(item.panId())
+                .uppAisTpCd(item.uppAisTpCd())
+                .aisTpCd(item.aisTpCd())
+                .splInfTpCd(item.splInfTpCd())
+                .ccrCnntSysDsCd(item.ccrCnntSysDsCd())
+                .supplyType(item.supplyType())
+                .title(item.title())
+                .region(item.region())
+                .postDate(toDateTime(item.postDate()))
+                .closeDate(toDateTime(item.closeDate()))
+                .status(item.status())
+                .detailUrl(item.detailUrl())
+                .build();
+    }
+
+    private void saveOrUpdate(LhNoticeItem item) {
+        if (item.panId() == null) {
+            return;
+        }
+
+        Optional<Notice> found = noticeRepository.findByPanId(item.panId());
+
+        if (found.isPresent()) {
+            Notice notice = found.get();
+            notice.updateFromList(item.title(), toDateTime(item.closeDate()), item.status());
+        } else {
+            noticeRepository.save(toNotice(item));
+        }
+    }
+
+    @Transactional
+    public int collect(String startDate, String endDate, String uppAisTpCd) {
+        String body = lhApiClient.fetchNoticeList(startDate, endDate, uppAisTpCd, 1);
+        List<LhNoticeItem> items = lhApiClient.parseNoticeList(body);
+
+        int allCount = 0;
+        if (!items.isEmpty()) {
+            allCount = Integer.parseInt(items.get(0).allCount());
+        }
+
+        int totalPages = (allCount + 9) / 10;
+
+        System.out.println("=====전체 " + allCount + "개, " + totalPages + "페이지=====");
+
+        int saved = 0;
+        for (int page = 1; page <= totalPages; page++) {
+            if (page > 1) {
+                body = lhApiClient.fetchNoticeList(startDate, endDate, uppAisTpCd, page);
+                items = lhApiClient.parseNoticeList(body);
+            }
+            for (LhNoticeItem item : items) {
+                saveOrUpdate(item);
+                saved++;
+            }
+            System.out.println("=====" + page + "페이지 저장 완료=====");
+        }
+        return saved;
+    }
+
+    // 공고 하나의 공급정보(단지·주택형·세대수)를 저장
+    @Transactional
+    public void collectSupply(Long noticeId) {
+        Notice notice = noticeRepository.findById(noticeId).orElseThrow();
+
+        // 이미 저장한 공고면 건너뜀 (공급 줄에는 고유 키가 없어서 공고 단위로 막음)
+        if (supplyUnitRepository.existsByNotice(notice)) {
+            return;
+        }
+
+        String body = lhApiClient.fetchSupplyInfo(
+                notice.getPanId(), notice.getSplInfTpCd(), notice.getCcrCnntSysDsCd(),
+                notice.getUppAisTpCd(), notice.getAisTpCd());
+        List<LhSupplyItem> items = lhApiClient.parseBlock(body, "dsList01", LhSupplyItem.class);
+
+        for (LhSupplyItem item : items) {
+            supplyUnitRepository.save(SupplyUnit.builder()
+                    .notice(notice)
+                    .complexName(item.complexName())
+                    .houseType(item.houseType())
+                    .supplyCount(toInt(item.supplyCount()))
+                    .build());
+        }
+        System.out.println("===== 공급정보 저장: " + items.size() + "줄 =====");
+    }
+
+    // 공고 하나의 상세 API를 불러 접수 시작·마감일을 채움
+    @Transactional
+    public void collectDetail(Long noticeId) {
+        Notice notice = noticeRepository.findById(noticeId).orElseThrow();   // DB에서 공고 꺼내기 (없으면 에러)
+
+        String body = lhApiClient.fetchNoticeDetail(
+                notice.getPanId(), notice.getSplInfTpCd(), notice.getCcrCnntSysDsCd(),
+                notice.getUppAisTpCd(), notice.getAisTpCd());
+        List<LhScheduleItem> schedules = lhApiClient.parseBlock(body, "dsSplScdl", LhScheduleItem.class);
+
+        LocalDateTime start = null;   // 가장 이른 접수 시작일
+        LocalDateTime end = null;     // 가장 늦은 접수 마감일
+        for (LhScheduleItem s : schedules) {
+            LocalDateTime st = toDateTime(s.applyStart());
+            LocalDateTime ed = toDateTime(s.applyEnd());
+            if (st != null && (start == null || st.isBefore(start))) start = st;   // 더 이르면 교체
+            if (ed != null && (end == null || ed.isAfter(end))) end = ed;           // 더 늦으면 교체
+        }
+
+        notice.updateFromDetail(start, end);   // 값만 바꾸면 끝나는 시점에 자동 UPDATE
+
+        List<LhFileItem> files = lhApiClient.parseBlock(body, "dsAhflInfo", LhFileItem.class);
+        int newFiles = 0;   // 이번에 새로 저장한 파일 수
+        for (LhFileItem f : files) {
+            // 주소가 없거나 이미 저장된 파일이면 건너뜀
+            if (f.url() == null || noticeFileRepository.existsByNoticeAndFileUrl(notice, f.url())) {
+                continue;
+            }
+            noticeFileRepository.save(NoticeFile.builder()
+                    .notice(notice)
+                    .fileRole(f.fileRole())
+                    .fileName(f.fileName())
+                    .fileUrl(f.url())
+                    .build());
+            newFiles++;
+        }
+        System.out.println("===== 상세 저장: " + start + " ~ " + end + ", 새 첨부 " + newFiles + "개 =====");
+    }
+}
