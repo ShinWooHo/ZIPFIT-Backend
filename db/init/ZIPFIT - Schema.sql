@@ -1,5 +1,23 @@
 -- 집핏(ZIPFIT) 데이터베이스 (영문 이름 + 한글 COMMENT)
+-- 실행 흐름
+-- 신규 DB: 테이블 생성 → 외래 키 연결 → 조회 인덱스 생성 → 프로필 입력 항목 등록.
+-- 기존 DB: 사용할 DB를 선택한 뒤 아래 '기존 DB 갱신 시작'부터 파일 끝까지 실행한다.
+-- DB 초기화 SQL은 테이블 구조와 기본 입력 정의를 준비한다. 사용자 요청의 조회·저장은 애플리케이션에서 처리한다.
+--
+-- 기능별 데이터 흐름
+-- 회원가입: 계정 정보와 혼인 정보를 users에 저장한다.
+-- 인증: 로그인 시 refresh_token에 토큰 해시를 기록하고 재발급 시 기존 토큰을 교체한다.
+-- 프로필 항목 조회: GET /input-fields → InputFieldService → input_field의 기본 항목 조회 및 검증 → 화면 구성용 응답.
+-- 프로필 저장 구조: 회원 공통 답변은 user_profile, 특정 공고의 추가 답변은 user_answer에 연결한다.
+-- 공고 판정 구조: notice 및 첨부파일 → extraction_run 및 eligibility_rule → review_log에 검수 이력 기록.
+-- 판정에 쓸 데이터는 rule_field를 통해 사용자 입력 항목과 연결하고, 필요한 경우 income_standard를 참조한다.
+-- 알림 구조: 회원 설정과 관심 조건을 보관하고 발송 결과를 notification_log에 기록할 수 있다.
+-- 대화 구조: chat_session으로 회원 및 대상 공고를 구분하고 chat_message에 대화 내용을 보관한다.
+--
+-- 테이블 정의
 
+-- 관리자 검수 이력. 공고에 대한 수정 전후 값과 검수 결과를 추적한다.
+-- 조건 삭제 후에도 이력을 보관할 수 있도록 조건 참조는 외래 키에서 NULL로 처리한다.
 CREATE TABLE review_log (
    review_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '검수 번호',
    notice_id   BIGINT   NOT NULL   COMMENT '공고 번호',
@@ -12,6 +30,8 @@ CREATE TABLE review_log (
    PRIMARY KEY (review_id)
 ) COMMENT='관리자 검수 이력';
 
+-- 공고 조건 코드와 사용자 입력 코드를 연결한다.
+-- input_code가 연결된 조건은 해당 입력 정의를 찾아 사용자 응답과 비교하는 데 사용할 수 있다.
 CREATE TABLE rule_field (
    field_code   VARCHAR(40)   NOT NULL   COMMENT '조건 코드',
    label   VARCHAR(50)   NULL   COMMENT '화면 표시 이름',
@@ -19,6 +39,8 @@ CREATE TABLE rule_field (
    PRIMARY KEY (field_code)
 ) COMMENT='조건 항목';
 
+-- 회원별 관심 지역과 공급 유형 조합. ALL은 전체 범위를 나타낸다.
+-- 복합 고유 키는 같은 회원의 동일한 관심 조건이 중복 등록되는 것을 막는다.
 CREATE TABLE notification_interest (
    interest_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '관심 번호',
    user_id   BIGINT   NOT NULL   COMMENT '회원 번호',
@@ -28,6 +50,7 @@ CREATE TABLE notification_interest (
    UNIQUE KEY uk_notification_interest (user_id, region, supply_type)
 ) COMMENT='알림 관심 조건';
 
+-- 공고에 속한 단지와 주택형별 공급 내역. 공고 하나에 여러 공급 내역을 연결할 수 있다.
 CREATE TABLE supply_unit (
    supply_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '공급 번호',
    notice_id   BIGINT   NULL   COMMENT '공고 번호',
@@ -38,6 +61,8 @@ CREATE TABLE supply_unit (
    PRIMARY KEY (supply_id)
 ) COMMENT='공급정보';
 
+-- 공고 원문에서 자격 조건을 추출하는 실행 단위의 기록.
+-- 추출 단계, 검증 결과, 모델과 토큰 수를 기록해 조건이 만들어진 경로를 추적할 수 있다.
 CREATE TABLE extraction_run (
    run_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '실행 번호',
    notice_id   BIGINT   NULL   COMMENT '공고 번호',
@@ -50,6 +75,7 @@ CREATE TABLE extraction_run (
    PRIMARY KEY (run_id)
 ) COMMENT='추출 실행 기록';
 
+-- 회원 단위 대화의 시작점. 공고에 관한 대화는 notice_id로 해당 공고를 연결할 수 있다.
 CREATE TABLE chat_session (
    session_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '대화 번호',
    user_id   BIGINT   NOT NULL   COMMENT '회원 번호',
@@ -59,6 +85,8 @@ CREATE TABLE chat_session (
    PRIMARY KEY (session_id)
 ) COMMENT='챗봇 대화';
 
+-- 회원별 알림 수신 여부, 채널, 주소 및 동의 정보.
+-- 회원 번호가 기본 키이므로 회원당 한 행을 보관한다.
 CREATE TABLE notification_setting (
    user_id   BIGINT   NOT NULL   COMMENT '회원 번호',
    new_notice_yn   BOOLEAN   NULL   COMMENT '새 공고 알림 여부',
@@ -69,6 +97,7 @@ CREATE TABLE notification_setting (
    PRIMARY KEY (user_id)
 ) COMMENT='알림 설정';
 
+-- 한 대화에 속한 개별 메시지. session_id로 대화와 연결하며 발신 역할과 작성 시각을 보관한다.
 CREATE TABLE chat_message (
    message_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '메시지 번호',
    session_id   BIGINT   NOT NULL   COMMENT '대화 번호',
@@ -81,12 +110,15 @@ CREATE TABLE chat_message (
    PRIMARY KEY (message_id)
 ) COMMENT='챗봇 메시지';
 
+-- 회원에게 공통으로 적용되는 프로필 답변. 회원 번호가 기본 키이므로 회원당 한 행을 보관한다.
+-- 학업·직업은 코드 목록으로 관리한다. 무주택의 UNKNOWN은 사용자가 선택한 모름이며 NULL은 미입력이다.
+-- 월소득, 자산, 차량 가액은 만원 단위로 입력받으며, DB의 문자열 컬럼은 암호화 값 보관을 위한 정의다.
 CREATE TABLE user_profile (
    user_id   BIGINT   NOT NULL   COMMENT '회원 번호',
    birth_date   DATE   NULL   COMMENT '생년월일',
    occupation_groups   JSON   NULL   COMMENT '학업·직업 계층(복수 선택 목록)',
-   homeless_self_yn   BOOLEAN   NULL   COMMENT '본인 무주택 여부',
-   homeless_household_yn   BOOLEAN   NULL   COMMENT '가구원 무주택 여부(본인 외 세대구성원 전원)',
+   homeless_self_yn   VARCHAR(7)   NULL   COMMENT '본인 무주택 응답 코드(TRUE/FALSE/UNKNOWN)',
+   homeless_household_yn   VARCHAR(7)   NULL   COMMENT '본인을 포함한 가구의 무주택 응답 코드(TRUE/FALSE/UNKNOWN)',
    household_size   TINYINT   NULL   COMMENT '가구원 수',
    monthly_income   VARCHAR(255)   NULL   COMMENT '본인 월소득(암호화)',
    total_assets_self   VARCHAR(255)   NULL   COMMENT '총자산 본인 명의(암호화)',
@@ -97,6 +129,8 @@ CREATE TABLE user_profile (
    PRIMARY KEY (user_id)
 ) COMMENT='회원 기본 정보';
 
+-- 회원에게 어떤 공고 알림을 보냈는지와 발송 결과를 기록한다.
+-- 회원, 공고, 알림 유형이 모두 지정된 경우 같은 조합을 중복 기록할 수 없다.
 CREATE TABLE notification_log (
    noti_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '알림 번호',
    user_id   BIGINT   NULL   COMMENT '수신 회원',
@@ -108,6 +142,8 @@ CREATE TABLE notification_log (
    UNIQUE KEY uk_notification_log_once (user_id, notice_id, noti_type)
 ) COMMENT='알림 발송 이력';
 
+-- 외부 공고의 공통 정보. 내·외부 식별자는 notice_id와 pan_id로 관리한다.
+-- 게시·마감·접수 일시를 구분하고, 정정공고는 원 공고 번호를 함께 보관할 수 있다.
 CREATE TABLE notice (
    notice_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '공고 번호',
    source   VARCHAR(10)   NULL   COMMENT '출처 기관',
@@ -136,6 +172,7 @@ CREATE TABLE notice (
    UNIQUE KEY uk_notice_external_id (pan_id)
 ) COMMENT='공고';
 
+-- 공고문·첨부자료의 파일명, 제공 주소, 서버 보관 경로와 삭제 예정일을 보관한다.
 CREATE TABLE notice_file (
    file_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '파일 번호',
    notice_id   BIGINT   NULL   COMMENT '공고 번호',
@@ -147,6 +184,8 @@ CREATE TABLE notice_file (
    PRIMARY KEY (file_id)
 ) COMMENT='공고 첨부파일';
 
+-- 공고별 추가 질문에 대한 회원의 답변. 회원, 입력 항목, 관련 공고를 연결한다.
+-- 질문의 이름과 선택지는 input_field에서 찾고, 실제 응답은 answer_value에 보관한다.
 CREATE TABLE user_answer (
    answer_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '답변 번호',
    user_id   BIGINT   NOT NULL   COMMENT '회원 번호',
@@ -158,6 +197,8 @@ CREATE TABLE user_answer (
    PRIMARY KEY (answer_id)
 ) COMMENT='공고별 추가 답변';
 
+-- 기준 연도, 기준 종류, 가구원 수별 월소득 100% 기준값을 보관한다.
+-- 공고가 소득 기준의 비율을 제시할 때 해당 조건을 계산하는 데 사용할 수 있다.
 CREATE TABLE income_standard (
    std_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '기준 번호',
    std_year   SMALLINT   NULL   COMMENT '기준 연도',
@@ -168,6 +209,8 @@ CREATE TABLE income_standard (
    UNIQUE KEY uk_income_standard (std_year, basis, household_size)
 ) COMMENT='소득 기준표';
 
+-- 공고와 대상 계층별 자격 조건. 조건 코드, 수치·문장 값, 가산 조건 등을 보관한다.
+-- 추출 실행과 원문 인용·쪽수를 함께 기록해 관리자 검수에서 출처를 확인할 수 있다.
 CREATE TABLE eligibility_rule (
    rule_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '조건 번호',
    notice_id   BIGINT   NULL   COMMENT '공고 번호',
@@ -188,6 +231,8 @@ CREATE TABLE eligibility_rule (
    PRIMARY KEY (rule_id)
 ) COMMENT='공고별 자격 조건';
 
+-- 가입 시 받는 계정과 혼인 정보의 기준 테이블.
+-- 이메일 고유 키로 계정 중복을 막고 로그인 검증에 사용하는 비밀번호 해시를 보관한다.
 CREATE TABLE users (
    user_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '회원 번호',
    email   VARCHAR(100)   NULL   COMMENT '이메일',
@@ -202,6 +247,8 @@ CREATE TABLE users (
    UNIQUE KEY uk_users_email (email)
 ) COMMENT='회원';
 
+-- 로그인 세션의 갱신에 사용하는 토큰 해시와 만료 시각을 보관한다.
+-- 인증 서비스가 재발급·로그아웃을 처리할 때 회원과 토큰을 식별하는 데 사용한다.
 CREATE TABLE refresh_token (
    token_id   BIGINT   NOT NULL AUTO_INCREMENT   COMMENT '토큰 번호',
    user_id   BIGINT   NOT NULL   COMMENT '회원 번호',
@@ -212,6 +259,8 @@ CREATE TABLE refresh_token (
    UNIQUE KEY uk_refresh_token_hash (token_hash)
 ) COMMENT='리프레시 토큰';
 
+-- 화면에 보낼 질문의 정의. input_code로 입력 형식, 선택지, 단위를 찾는다.
+-- 기본 항목 조회에서는 is_basic이 TRUE인 항목을 사용한다. 선택지에는 코드와 표시 문구를 담는다.
 CREATE TABLE input_field (
    input_code   VARCHAR(40)   NOT NULL   COMMENT '입력 코드',
    label   VARCHAR(50)   NULL   COMMENT '화면 표시 이름',
@@ -227,12 +276,17 @@ CREATE TABLE input_field (
    PRIMARY KEY (input_code)
 ) COMMENT='입력 항목';
 
+-- 외래 키 설정
+-- 모든 테이블을 생성한 뒤 참조 관계를 연결한다.
+-- 회원 삭제 시 프로필, 토큰, 알림 설정 등 해당 회원에 종속된 행은 CASCADE로 정리된다.
 ALTER TABLE notification_setting ADD CONSTRAINT fk_notification_setting_users FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE;
 ALTER TABLE user_profile ADD CONSTRAINT fk_user_profile_users FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE;
 ALTER TABLE notification_interest ADD CONSTRAINT fk_notification_interest_users FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE;
 ALTER TABLE user_answer ADD CONSTRAINT fk_user_answer_users FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE;
 ALTER TABLE user_answer ADD CONSTRAINT fk_user_answer_input_field FOREIGN KEY (input_code) REFERENCES input_field (input_code);
 ALTER TABLE user_answer ADD CONSTRAINT fk_user_answer_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id) ON DELETE CASCADE;
+-- 공고의 첨부파일·공급정보·조건은 공고를, 추출된 조건은 추출 실행을 참조한다.
+-- 조건 코드는 rule_field를, rule_field의 입력 코드는 input_field를 참조한다.
 ALTER TABLE notice_file ADD CONSTRAINT fk_notice_file_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id);
 ALTER TABLE supply_unit ADD CONSTRAINT fk_supply_unit_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id);
 ALTER TABLE extraction_run ADD CONSTRAINT fk_extraction_run_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id);
@@ -240,9 +294,11 @@ ALTER TABLE eligibility_rule ADD CONSTRAINT fk_eligibility_rule_notice FOREIGN K
 ALTER TABLE eligibility_rule ADD CONSTRAINT fk_eligibility_rule_extraction_run FOREIGN KEY (run_id) REFERENCES extraction_run (run_id);
 ALTER TABLE eligibility_rule ADD CONSTRAINT fk_eligibility_rule_rule_field FOREIGN KEY (field_code) REFERENCES rule_field (field_code);
 ALTER TABLE rule_field ADD CONSTRAINT fk_rule_field_input_field FOREIGN KEY (input_code) REFERENCES input_field (input_code);
+-- 검수 이력은 공고를 참조한다. 조건이 삭제되면 조건 참조만 NULL로 바뀐다.
 ALTER TABLE review_log ADD CONSTRAINT fk_review_log_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id);
 ALTER TABLE review_log ADD CONSTRAINT fk_review_log_eligibility_rule FOREIGN KEY (rule_id) REFERENCES eligibility_rule (rule_id) ON DELETE SET NULL;
 ALTER TABLE review_log ADD CONSTRAINT fk_review_log_users FOREIGN KEY (admin_id) REFERENCES users (user_id) ON DELETE SET NULL;
+-- 알림 이력은 회원·공고에 연결된다. 대화는 회원에, 개별 메시지는 대화에 종속된다.
 ALTER TABLE notification_log ADD CONSTRAINT fk_notification_log_users FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE;
 ALTER TABLE notification_log ADD CONSTRAINT fk_notification_log_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id);
 ALTER TABLE chat_session ADD CONSTRAINT fk_chat_session_users FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE;
@@ -250,6 +306,244 @@ ALTER TABLE chat_session ADD CONSTRAINT fk_chat_session_notice FOREIGN KEY (noti
 ALTER TABLE chat_message ADD CONSTRAINT fk_chat_message_chat_session FOREIGN KEY (session_id) REFERENCES chat_session (session_id) ON DELETE CASCADE;
 ALTER TABLE refresh_token ADD CONSTRAINT fk_refresh_token_users FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE;
 
+-- 대표 조회 경로에 사용하는 인덱스
+-- 공고별 자격 조건을 찾는 데 사용한다.
 CREATE INDEX idx_rule_notice ON eligibility_rule (notice_id);
+-- 공고 상태를 먼저 필터링하고 마감일 조건을 함께 조회하는 데 사용한다.
 CREATE INDEX idx_notice_status_deadline ON notice (status, close_date);
+-- 회원별로 특정 입력 코드에 대한 답변을 찾는 데 사용한다.
 CREATE INDEX idx_answer_user_field ON user_answer (user_id, input_code);
+
+-- 기존 DB 갱신 시작: 이미 생성된 DB에서는 이 줄부터 파일 끝까지 실행한다.
+
+-- ============================================================
+-- ZIPFIT 프로필 입력 항목 등록 및 기존 DB 갱신
+-- ============================================================
+-- 테이블: user_profile, input_field
+-- 사용 API: GET /input-fields
+-- Controller: InputFieldController
+-- Service: InputFieldService
+--
+-- 목적:
+-- 무주택 답변을 저장할 컬럼을 정리하고 기본 입력 항목 8개를 등록하거나 갱신한다.
+-- 새 DB를 초기화할 때는 앞에서 테이블을 생성한 뒤 이 구간이 실행된다.
+--
+-- 주의:
+-- 1. input_code는 InputFieldService의 PROFILE_INPUT_CODES와 일치해야 한다.
+-- 2. is_basic = TRUE인 항목만 기본 입력 항목으로 조회된다.
+-- 3. choice_options는 JSON 배열 형식으로 저장한다.
+-- 4. 선택지 value는 Java enum 이름과 일치해야 한다.
+-- 5. 혼인 상태와 혼인일은 회원가입 화면에서 별도로 처리한다.
+-- ============================================================
+
+-- 현재 DB의 컬럼 타입을 확인한다. 신규 DB와 이미 갱신된 DB는 두 컬럼이 VARCHAR(7)이다.
+-- 이전 타입이 남은 DB에서만 ALTER TABLE을 실행한다. DO 0은 테이블을 변경하지 않는다.
+SET @zipfit_housing_schema_sql = IF(
+    (SELECT COUNT(*)
+       FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'user_profile'
+        AND COLUMN_NAME IN ('homeless_self_yn', 'homeless_household_yn')
+        AND COLUMN_TYPE = 'varchar(7)') = 2,
+    'DO 0',
+    'ALTER TABLE user_profile
+        MODIFY COLUMN homeless_self_yn VARCHAR(7) NULL COMMENT ''본인 무주택 응답 코드(TRUE/FALSE/UNKNOWN)'',
+        MODIFY COLUMN homeless_household_yn VARCHAR(7) NULL COMMENT ''본인을 포함한 가구의 무주택 응답 코드(TRUE/FALSE/UNKNOWN)'''
+);
+PREPARE zipfit_housing_schema_change FROM @zipfit_housing_schema_sql;
+EXECUTE zipfit_housing_schema_change;
+DEALLOCATE PREPARE zipfit_housing_schema_change;
+SET @zipfit_housing_schema_sql = NULL;
+
+-- 타입 변경 후 문자열이 된 '1'과 '0'만 변환한다.
+-- 이미 변환된 코드와 미입력 상태인 NULL은 그대로 유지한다.
+UPDATE user_profile
+SET homeless_self_yn = CASE homeless_self_yn
+        WHEN '1' THEN 'TRUE'
+        WHEN '0' THEN 'FALSE'
+        ELSE homeless_self_yn
+    END,
+    homeless_household_yn = CASE homeless_household_yn
+        WHEN '1' THEN 'TRUE'
+        WHEN '0' THEN 'FALSE'
+        ELSE homeless_household_yn
+    END
+WHERE homeless_self_yn IN ('0', '1') OR homeless_household_yn IN ('0', '1');
+
+-- 모든 입력 항목은 공통 정의를 공유한다. 사용자마다 다른 응답은 각 답변 테이블에 기록한다.
+-- 기존 input_code를 다시 넣으면 마지막 ON DUPLICATE KEY UPDATE에서 표시 설정을 갱신한다.
+INSERT INTO input_field
+(
+    input_code,        -- 항목 식별 코드 (PK)
+    label,             -- 화면에 표시할 항목명
+    input_type,        -- DATE / NUMBER / SELECT / MULTI
+    is_basic,          -- 기본 입력 항목 여부
+    question_template, -- 사용자에게 표시할 질문
+    choice_options,    -- 선택형 입력의 선택지 JSON
+    unit               -- 입력값의 단위
+)
+VALUES
+
+-- ------------------------------------------------------------
+-- 1. 생년월일
+-- DATE: 날짜 입력
+-- 선택지가 필요하지 않으므로 choice_options = NULL
+-- ------------------------------------------------------------
+(
+    'BIRTH_DATE',
+    '생년월일',
+    'DATE',
+    TRUE,
+    '생년월일을 입력해 주세요.',
+    NULL,
+    NULL
+),
+
+-- ------------------------------------------------------------
+-- 2. 학업·직업 계층
+-- MULTI: 여러 항목 선택 가능
+-- Occupation.java의 enum 값을 선택 코드로 사용
+--
+-- STUDENT      : 대학생
+-- JOB_SEEKER   : 취업준비생
+-- EARLY_CAREER : 사회초년생
+-- NONE         : 해당없음. 위 세 항목에 모두 해당하지 않을 때 단독 선택한다.
+-- ------------------------------------------------------------
+(
+    'OCCUPATION_GROUPS',
+    '학업·직업 계층',
+    'MULTI',
+    TRUE,
+    '해당하는 학업·직업 상태를 모두 선택해 주세요. 해당하는 항목이 없다면 ‘해당없음’만 선택해 주세요.',
+    '[{"value":"STUDENT","label":"대학생"},
+      {"value":"JOB_SEEKER","label":"취업준비생"},
+      {"value":"EARLY_CAREER","label":"사회초년생"},
+      {"value":"NONE","label":"해당없음"}]',
+    NULL
+),
+
+-- ------------------------------------------------------------
+-- 3. 본인 무주택 여부
+-- SELECT: 하나의 항목만 선택
+-- HousingAnswer enum의 TRUE, FALSE, UNKNOWN 사용
+--
+-- TRUE    : 예
+-- FALSE   : 아니오
+-- UNKNOWN : 모름
+-- ------------------------------------------------------------
+(
+    'HOMELESS_SELF',
+    '본인 무주택 여부',
+    'SELECT',
+    TRUE,
+    '본인은 현재 무주택자인가요?',
+    '[{"value":"TRUE","label":"예"},
+      {"value":"FALSE","label":"아니오"},
+      {"value":"UNKNOWN","label":"모름"}]',
+    NULL
+),
+
+-- ------------------------------------------------------------
+-- 4. 가구원 무주택 여부
+-- SELECT: 하나의 항목만 선택
+-- 본인을 포함한 가구원 전원을 기준으로 답한다.
+-- 1인 가구에서는 본인의 무주택 여부를 기준으로 답한다.
+--
+-- TRUE    : 가구원 모두 무주택임을 확인했다.
+-- FALSE   : 가구원 중 주택을 소유한 사람이 있음을 확인했다.
+-- UNKNOWN : 가구 전체가 무주택인지 판단할 정보가 부족하다.
+-- ------------------------------------------------------------
+(
+    'HOMELESS_HOUSEHOLD',
+    '가구원 무주택 여부(본인 포함)',
+    'SELECT',
+    TRUE,
+    '본인을 포함한 가구원 모두 무주택인가요? 1인 가구라면 본인의 무주택 여부를 선택해 주세요.',
+    '[{"value":"TRUE","label":"예"},
+      {"value":"FALSE","label":"아니오"},
+      {"value":"UNKNOWN","label":"모름"}]',
+    NULL
+),
+
+-- ------------------------------------------------------------
+-- 5. 가구원 수
+-- NUMBER: 숫자 입력
+-- 단위: 명
+-- ------------------------------------------------------------
+(
+    'HOUSEHOLD_SIZE',
+    '가구원 수',
+    'NUMBER',
+    TRUE,
+    '가구원 수를 입력해 주세요.',
+    NULL,
+    '명'
+),
+
+-- ------------------------------------------------------------
+-- 6. 본인 월소득
+-- NUMBER: 만원 단위의 정수를 입력한다. 예를 들어 250만원은 250을 입력한다.
+-- ------------------------------------------------------------
+(
+    'MONTHLY_INCOME',
+    '본인 월소득',
+    'NUMBER',
+    TRUE,
+    '본인의 월소득을 입력해 주세요.',
+    NULL,
+    '만원'
+),
+
+-- ------------------------------------------------------------
+-- 7. 총자산
+-- NUMBER: 본인 명의와 세대 합산 금액을 각각 만원 단위로 입력한다.
+--
+-- InputFieldService에서 다음 두 하위 입력칸을 생성한다.
+-- totalAssetsSelf      : 본인 명의
+-- totalAssetsHousehold : 세대 합산
+--
+-- DB에는 TOTAL_ASSETS 한 행만 등록한다.
+-- ------------------------------------------------------------
+(
+    'TOTAL_ASSETS',
+    '총자산',
+    'NUMBER',
+    TRUE,
+    '본인 명의 및 세대 합산 총자산을 입력해 주세요.',
+    NULL,
+    '만원'
+),
+
+-- ------------------------------------------------------------
+-- 8. 자동차 가액
+-- NUMBER: 본인 명의와 세대 합산 금액을 각각 만원 단위로 입력한다.
+--
+-- InputFieldService에서 다음 두 하위 입력칸을 생성한다.
+-- carValueSelf      : 본인 명의
+-- carValueHousehold : 세대 합산
+--
+-- DB에는 CAR_VALUE 한 행만 등록한다.
+-- ------------------------------------------------------------
+(
+    'CAR_VALUE',
+    '자동차 가액',
+    'NUMBER',
+    TRUE,
+    '본인 명의 및 세대 합산 자동차 가액을 입력해 주세요.',
+    NULL,
+    '만원'
+)
+
+-- ------------------------------------------------------------
+-- 중복 등록 방지
+--
+-- input_code가 이미 존재하면 새 행을 추가하지 않고
+-- 해당 항목의 표시 정보와 선택지를 갱신한다.
+-- ------------------------------------------------------------
+ON DUPLICATE KEY UPDATE
+    label = VALUES(label),
+    input_type = VALUES(input_type),
+    is_basic = VALUES(is_basic),
+    question_template = VALUES(question_template),
+    choice_options = VALUES(choice_options),
+    unit = VALUES(unit);

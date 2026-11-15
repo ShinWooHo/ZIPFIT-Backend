@@ -14,7 +14,7 @@ public record FindAllBasicInputFieldResponseDto(
         String label,                   // 사용자에게 표시하는 항목 이름
         String inputType,               // DATE, NUMBER, SELECT, MULTI 중 표시할 입력 형식
         List<ChoiceOption> choiceOptions, // 단일 선택이나 복수 선택에 표시할 목록
-        String unit,                    // 금액은 원, 가구원 수는 명
+        String unit,                    // 금액은 만원, 가구원 수는 명. 하위 입력칸도 같은 단위를 사용한다.
         List<SubField> subFields        // 자산과 차량 가액에 필요한 추가 입력칸
 ) {
     // value는 프로그램이 사용하는 선택 코드다. label은 같은 값을 화면에 표시할 때 사용한다.
