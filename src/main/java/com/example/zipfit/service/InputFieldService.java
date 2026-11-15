@@ -60,8 +60,7 @@ public class InputFieldService {
         // 표시 문구는 DB에서 관리하고, 선택 코드는 저장 DTO와 같은 enum을 사용한다.
         Set<String> expectedCodes = switch (field.getInputCode()) {
             case "OCCUPATION_GROUPS" -> enumNames(Occupation.values());
-            case "HOMELESS_SELF" -> Set.of(HousingAnswer.TRUE.name(), HousingAnswer.FALSE.name(), HousingAnswer.UNKNOWN.name());
-            case "HOMELESS_HOUSEHOLD" -> enumNames(HousingAnswer.values());
+            case "HOMELESS_SELF", "HOMELESS_HOUSEHOLD" -> enumNames(HousingAnswer.values());
             default -> Set.of();
         };
         // 입력 형식도 함께 검사해 프론트가 항목에 맞는 컨트롤을 그리도록 한다.
@@ -115,9 +114,15 @@ public class InputFieldService {
             default -> List.of();
         };
 
+        // 금액 입력 계약은 만원 단위다. 기존 DB의 단위가 '원'이어도 이 계약을 유지한다.
+        String unit = switch (field.getInputCode()) {
+            case "MONTHLY_INCOME", "TOTAL_ASSETS", "CAR_VALUE" -> "만원";
+            default -> field.getUnit();
+        };
+
         return new FindAllBasicInputFieldResponseDto(
                 field.getInputCode(), field.getLabel(), field.getInputType(),
-                options, field.getUnit(), subFields
+                options, unit, subFields
         );
     }
 }
