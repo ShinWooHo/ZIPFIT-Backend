@@ -71,7 +71,48 @@ class InputFieldControllerTest {
         expectUnavailable("DATA_UNAVAILABLE"); // 공통 예외 처리기가 연결 실패를 503으로 바꾸는지 확인해요.
     }
 
-    // 세 테스트에서 공통으로 확인할 응답을 한곳에 모아요.
+    @Test
+    void returnsManwonForAllMonetaryFieldsWithLegacyUnits() throws Exception {
+        String occupations = """
+                [{"value":"STUDENT","label":"대학생"},
+                 {"value":"JOB_SEEKER","label":"취업준비생"},
+                 {"value":"EARLY_CAREER","label":"사회초년생"},
+                 {"value":"NONE","label":"해당없음"}]
+                """;
+        String housing = """
+                [{"value":"TRUE","label":"예"},
+                 {"value":"FALSE","label":"아니오"},
+                 {"value":"UNKNOWN","label":"모름"}]
+                """;
+        var householdSize = field("HOUSEHOLD_SIZE", "NUMBER", null);
+        when(householdSize.getUnit()).thenReturn("명");
+        var monetaryFields = List.of(
+                field("MONTHLY_INCOME", "NUMBER", null),
+                field("TOTAL_ASSETS", "NUMBER", null),
+                field("CAR_VALUE", "NUMBER", null)
+        );
+        for (var monetaryField : monetaryFields) {
+            when(monetaryField.getUnit()).thenReturn("원");
+        }
+        var fields = List.of(
+                field("BIRTH_DATE", "DATE", null),
+                field("OCCUPATION_GROUPS", "MULTI", occupations),
+                field("HOMELESS_SELF", "SELECT", housing),
+                field("HOMELESS_HOUSEHOLD", "SELECT", housing),
+                householdSize,
+                monetaryFields.get(0), monetaryFields.get(1), monetaryFields.get(2)
+        );
+        when(repository.findByBasicTrueAndInputCodeIn(anyList())).thenReturn(fields);
+
+        mvc.perform(get("/input-fields"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[4].unit").value("명"))
+                .andExpect(jsonPath("$.data[5].unit").value("만원"))
+                .andExpect(jsonPath("$.data[6].unit").value("만원"))
+                .andExpect(jsonPath("$.data[7].unit").value("만원"));
+    }
+
+    // 실패 테스트에서 공통으로 확인할 응답을 한곳에 모아요.
     private void expectUnavailable(String code) throws Exception {
         mvc.perform(get("/input-fields")) // 화면에서 질문 목록을 요청하듯 GET 요청을 보내요.
                 .andExpect(status().isServiceUnavailable()) // HTTP 상태가 503인지 확인해요.
