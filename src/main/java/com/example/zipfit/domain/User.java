@@ -58,6 +58,13 @@ public class User {
     @Column(name = "privacy_consent_at")
     private LocalDateTime privacyConsentAt;
 
+    /**
+     * 챗봇 이용 동의 시각
+     * 챗봇 이용에 동의한 시각 NULL이면 아직 동의 안 함(가입 때가 아니라 챗봇 처음 사용 시 받음)
+     */
+    @Column(name = "chat_consent_at")
+    private LocalDateTime chatConsentAt;
+
     /** 가입 일시. 저장 직전에 자동으로 채움. (onCreate 참고) */
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -86,5 +93,27 @@ public class User {
     @PrePersist
     void onCreate() {
         this.createdAt = LocalDateTime.now();
+    }
+
+    /**
+     * 챗봇 동의 관련 메소드
+     * 챗봇 이용 동의. 동의한 시각을 기록하고, 철회 전까지 계속 유지
+     */
+    public void agreeChat() {
+        this.chatConsentAt = LocalDateTime.now();
+    }
+
+    /**
+     * 챗봇 이용 동의 철회 (my -> 동의 관리) 다음에 챗봇에 들어오면 다시 물어봄
+     */
+    public void withdrawChat() {
+        this.chatConsentAt = null;
+    }
+
+    /**
+     * 챗봇을 쓸 수 있는지 (동의했는지)
+     */
+    public boolean hasChatConsent() {
+        return chatConsentAt != null;
     }
 }
