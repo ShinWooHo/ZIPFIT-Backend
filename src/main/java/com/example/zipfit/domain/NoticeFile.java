@@ -45,6 +45,9 @@ public class NoticeFile {
     @Column(name = "server_path", length = 500)
     private String serverPath;
 
+    @Column(name = "sh_pdf_sha256", length = 64) // SH에서 업로드한 PDF 원본을 식별
+    private String shPdfSha256; // 원본 바이트가 같은 PDF를 중복 검사할 때 사용
+
     // 삭제 예정일 (마감 후 1년). 다운로드 기능 만들 때 채움
     @Column(name = "delete_after")
     private LocalDate deleteAfter;
@@ -55,5 +58,12 @@ public class NoticeFile {
         this.fileRole = fileRole;
         this.fileName = fileName;
         this.fileUrl = fileUrl;
+    }
+    // 위 생성자 코드 쓰이는곳은 없어보이는데 일단 그냥 냅둠 ( 병욱이가 만든  private NoticeFile 생성자 확인 필요)
+    public static NoticeFile forShUpload(Notice notice, String fileName, String serverPath, String sha256) { // SH 업로드용 첨부파일 정보를 생성
+        NoticeFile noticeFile = new NoticeFile(notice, "PDF", fileName, null); // 직접 올린 PDF이므로 외부 파일 다운로드 주소는 비워 둠
+        noticeFile.serverPath = serverPath; // 서버에 실제로 저장한 PDF 경로를 기록
+        noticeFile.shPdfSha256 = sha256; // 동일한 PDF가 동시에 등록돼도 DB에서 중복을 막음
+        return noticeFile; // Repository가 저장할 첨부파일 객체를 반환
     }
 }

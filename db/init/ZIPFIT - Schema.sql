@@ -186,14 +186,18 @@ CREATE TABLE notice
 -- 공고문·첨부자료의 파일명, 제공 주소, 서버 보관 경로와 삭제 예정일을 보관한다.
 CREATE TABLE notice_file
 (
-    file_id      BIGINT NOT NULL AUTO_INCREMENT   COMMENT '파일 번호',
-    notice_id    BIGINT NULL   COMMENT '공고 번호',
-    file_role    VARCHAR(30) NULL   COMMENT '파일 종류',
-    file_name    VARCHAR(300) NULL   COMMENT '파일명',
-    file_url     VARCHAR(500) NULL   COMMENT '파일 주소',
-    server_path  VARCHAR(500) NULL   COMMENT '서버 보관 경로(검수용 원본)',
-    delete_after DATE NULL   COMMENT '삭제 예정일(마감 후 1년)',
-    PRIMARY KEY (file_id)
+    file_id       BIGINT NOT NULL AUTO_INCREMENT   COMMENT '파일 번호',
+    notice_id     BIGINT NULL   COMMENT '공고 번호',
+    file_role     VARCHAR(30) NULL   COMMENT '파일 종류',
+    file_name     VARCHAR(300) NULL   COMMENT '파일명',
+    file_url      VARCHAR(500) NULL   COMMENT '파일 주소',
+    server_path   VARCHAR(500) NULL   COMMENT '서버 보관 경로(검수용 원본)',
+    -- SH PDF 중복 등록 방지용 해시. 기존 첨부와 LH 첨부는 NULL로 둔다.
+    sh_pdf_sha256 CHAR(64) NULL   COMMENT 'SH PDF 원본의 SHA-256 해시',
+    delete_after  DATE NULL   COMMENT '삭제 예정일(마감 후 1년)',
+    PRIMARY KEY (file_id),
+    -- 같은 PDF가 동시에 들어와도 해시가 있는 SH 업로드는 한 건만 저장한다.
+    UNIQUE KEY uk_notice_file_sh_pdf_sha256 (sh_pdf_sha256)
 ) COMMENT='공고 첨부파일';
 
 -- 공고별 추가 질문에 대한 회원의 답변. 회원, 입력 항목, 관련 공고를 연결한다.
@@ -382,6 +386,11 @@ ALTER TABLE users
     ADD COLUMN IF NOT EXISTS
     chat_consent_at DATETIME NULL COMMENT '챗봇 이용 동의 시각(NULL이면 미동의)'
     AFTER privacy_consent_at;
+
+-- SH PDF 중복 방지용 해시 컬럼과 고유 인덱스를 추가한다. 이미 있으면 건너뛴다.
+ALTER TABLE notice_file
+    ADD COLUMN IF NOT EXISTS sh_pdf_sha256 CHAR (64) NULL COMMENT 'SH PDF 원본의 SHA-256 해시' AFTER server_path,
+    ADD UNIQUE INDEX IF NOT EXISTS uk_notice_file_sh_pdf_sha256 (sh_pdf_sha256);
 -- 현재 DB의 컬럼 타입을 확인한다. 신규 DB와 이미 갱신된 DB는 두 컬럼이 VARCHAR(7)이다.
 -- 이전 타입이 남은 DB에서만 ALTER TABLE을 실행한다. DO 0은 테이블을 변경하지 않는다.
 SET

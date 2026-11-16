@@ -2,6 +2,7 @@ package com.example.zipfit.error;
 
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.dto.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest; // 업로드 요청 전체의 바이트 수를 확인
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataAccessResourceFailureException; // DB에 연결할 수 없을 때 발생하는 예외예요.
@@ -13,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException; // 서버가 폼을 읽는 중 업로드 한도를 넘으면 발생
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +28,19 @@ import java.util.List;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class) // 컨트롤러에 도달하기 전에 발생한 용량 초과 오류를 받음
+    public ResponseEntity<ApiResponse<Void>> handleUploadTooLarge( // 용량 초과 원인을 서버 로그에 남기고 공통 오류를 반환
+            MaxUploadSizeExceededException e, // 멀티파트 처리 중 발생한 예외와 원인을 받음
+            HttpServletRequest request // 요청 헤더에 표시된 전체 크기를 읽음
+    ) {
+        Throwable cause = e.getMostSpecificCause(); // 프레임워크가 감싼 예외에서 실제 거절 원인을 찾음
+        log.warn("Upload rejected. requestBytes={}, limitBytes={}, causeType={}, cause={}", // 요청과 제한을 비교할 수 있게 로그 형식을 지정
+                request.getContentLengthLong(), e.getMaxUploadSize(), // 확인할 수 없는 크기는 -1로 표시
+                cause.getClass().getSimpleName(), cause.getMessage()); // 파일 한도와 요청 전체 한도를 구분할 수 있는 원인을 기록
+        ErrorCode errorCode = ErrorCode.UPLOAD_TOO_LARGE; // 용량 초과에 해당하는 HTTP 413과 안내 문구를 선택
+        return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode)); // 상태 코드와 오류 본문을 함께 반환
+    }
 
     /**
      * 우리가 던진 예외 처리 (이메일 중복 등)
