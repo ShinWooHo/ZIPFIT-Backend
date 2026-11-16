@@ -42,7 +42,10 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
 
     // 기본 입력 항목 조회에 실패했을 때 사용하는 오류 코드
-    INPUT_FIELDS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "기본 입력 항목을 불러올 수 없습니다.");
+    INPUT_FIELDS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "기본 입력 항목을 불러올 수 없습니다."),
+
+    // 알림 설정
+    NOTIFICATION_SETTING_NOT_FOUND(HttpStatus.NOT_FOUND, "알림 설정을 찾을 수 없습니다.");
 
     private final HttpStatus status; // 응답 HTTP 상태코드
     private final String message;    // 화면에 보이는 메시지

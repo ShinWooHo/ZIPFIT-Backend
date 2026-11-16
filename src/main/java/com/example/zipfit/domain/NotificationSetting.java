@@ -71,4 +71,12 @@ public class NotificationSetting {
         setting.consentAt = agreed ? LocalDateTime.now() : null;
         return setting;
     }
+    public void updateSettings(Boolean newNoticeYn, Boolean recommendYn) {
+        if (newNoticeYn != null) {
+            this.newNoticeYn = newNoticeYn;
+        }
+        if (recommendYn != null) {
+            this.recommendYn = recommendYn;
+        }
+    }
 }
