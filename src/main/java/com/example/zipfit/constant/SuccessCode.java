@@ -15,6 +15,9 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum SuccessCode {
 
+    NOTICE_UPLOADED(HttpStatus.CREATED, "SH 공고문을 등록했습니다."), // 공고가 새로 등록되면 HTTP 201을 반환
+    SH_NOTICES_FETCHED(HttpStatus.OK, "등록한 SH 공고를 조회했습니다."), // 등록 내역 조회에 성공하면 HTTP 200을 반환
+
     // 회원
     SIGNUP_SUCCESS(HttpStatus.CREATED, "회원가입이 완료되었습니다."),
     EMAIL_AVAILABLE(HttpStatus.OK, "사용할 수 있는 이메일 입니다."),

@@ -180,8 +180,12 @@ CREATE TABLE notice_file (
    file_name   VARCHAR(300)   NULL   COMMENT '파일명',
    file_url   VARCHAR(500)   NULL   COMMENT '파일 주소',
    server_path   VARCHAR(500)   NULL   COMMENT '서버 보관 경로(검수용 원본)',
+   -- SH PDF 중복 등록 방지용 해시. 기존 첨부와 LH 첨부는 NULL로 둔다.
+   sh_pdf_sha256   CHAR(64)   NULL   COMMENT 'SH PDF 원본의 SHA-256 해시',
    delete_after   DATE   NULL   COMMENT '삭제 예정일(마감 후 1년)',
-   PRIMARY KEY (file_id)
+   PRIMARY KEY (file_id),
+   -- 같은 PDF가 동시에 들어와도 해시가 있는 SH 업로드는 한 건만 저장한다.
+   UNIQUE KEY uk_notice_file_sh_pdf_sha256 (sh_pdf_sha256)
 ) COMMENT='공고 첨부파일';
 
 -- 공고별 추가 질문에 대한 회원의 답변. 회원, 입력 항목, 관련 공고를 연결한다.

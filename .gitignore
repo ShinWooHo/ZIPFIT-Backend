@@ -37,4 +37,6 @@ out/
 .vscode/
 
 .env
+# 관리자가 올린 원본 PDF는 Git에 포함하지 않음
+/data/private/notice-pdfs/
 *~

@@ -1,0 +1,55 @@
+package com.example.zipfit.controller; // 관리자 API를 두는 패키지
+import com.example.zipfit.constant.SuccessCode; // 등록 성공 시 응답 코드와 상태를 선택
+import com.example.zipfit.dto.ApiResponse; // 프로젝트 공통 응답 형식을 사용
+import com.example.zipfit.service.ShNoticeUploadService; // 업로드 처리를 서비스에 위임
+import com.example.zipfit.repository.NoticeFileRepository; // 등록된 SH PDF 내역을 조회
+import com.example.zipfit.repository.NoticeFileRepository.RegisteredShNotice; // 등록 목록의 항목 형식
+import com.example.zipfit.util.ResponseUtil; // 공통 성공 응답을 생성
+import lombok.RequiredArgsConstructor; // 서비스를 받는 생성자를 자동 생성
+import jakarta.validation.constraints.Min; // 음수 페이지 번호를 거절
+import org.springframework.data.domain.PageRequest; // 조회할 페이지 번호와 행 수를 지정
+import org.springframework.data.domain.Slice; // 현재 페이지와 다음 페이지 존재 여부를 읽음
+import org.springframework.http.MediaType; // 파일 업로드 요청 형식을 지정
+import org.springframework.http.ResponseEntity; // HTTP 상태와 응답 본문을 함께 반환
+import org.springframework.web.bind.annotation.PostMapping; // POST 요청을 메서드에 연결
+import org.springframework.web.bind.annotation.GetMapping; // GET 요청을 메서드에 연결
+import org.springframework.web.bind.annotation.RequestMapping; // 컨트롤러의 공통 주소를 지정
+import org.springframework.web.bind.annotation.RequestParam; // 폼의 텍스트 값을 읽음
+import org.springframework.web.bind.annotation.RequestPart; // 폼의 파일 부분을 읽음
+import org.springframework.web.bind.annotation.RestController; // 반환값을 JSON 응답으로 보냄
+import org.springframework.web.multipart.MultipartFile; // 브라우저가 보낸 업로드 파일을 다룸
+
+import java.util.List; // 등록 목록 응답의 항목을 담음
+
+@RestController // 관리자 공고 API를 Spring에 등록
+@RequiredArgsConstructor // uploadService를 주입받는 생성자를 Lombok이 생성
+@RequestMapping("/admin/notices") // 관리자 공고 API의 공통 주소
+public class AdminNoticeController { // HTTP 요청과 응답을 담당하는 클래스
+
+    private final ShNoticeUploadService uploadService; // 파일과 공고 저장을 담당하는 서비스
+    private final NoticeFileRepository noticeFileRepository; // 등록된 SH 공고와 PDF 정보를 읽음
+
+    @GetMapping("/sh") // 관리자 화면에서 이미 등록한 SH 공고를 조회
+    public ResponseEntity<ApiResponse<ShNoticePage>> listShNotices(
+            @RequestParam(defaultValue = "0") @Min(0) int page // 페이지를 생략하면 가장 최근 항목을 조회
+    ) {
+        Slice<RegisteredShNotice> notices = noticeFileRepository.findRegisteredShNotices(PageRequest.of(page, 10)); // 한 페이지에 10건을 조회
+        return ResponseUtil.success(
+                SuccessCode.SH_NOTICES_FETCHED, // 공통 성공 응답 코드를 사용
+                new ShNoticePage(notices.getContent(), notices.hasNext()) // 조회한 공고와 더 볼 내역이 있는지 전달
+        );
+    }
+
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE) // POST /admin/notices/upload에서 멀티파트 폼을 받음
+    public ResponseEntity<ApiResponse<UploadResponse>> upload( // 등록 결과를 공통 응답 형식으로 반환
+            @RequestPart(value = "file", required = false) MultipartFile file, // 폼의 file을 읽고 누락 여부는 서비스에서 검사
+            @RequestParam(value = "title", required = false) String title, // 폼에서 공고 제목을 읽음
+            @RequestParam(value = "detailUrl", required = false) String detailUrl // 폼에서 SH 공고 게시글 주소를 읽음
+    ) { // 아래에서 검증과 저장을 서비스에 요청
+        Long noticeId = uploadService.upload(file, title, detailUrl); // PDF와 공고를 저장한 뒤 새 공고 번호를 받음
+        return ResponseUtil.success(SuccessCode.NOTICE_UPLOADED, new UploadResponse(noticeId)); // HTTP 201과 생성된 공고 번호를 반환
+    }
+
+    public record UploadResponse(Long noticeId) {} // 응답 data에 담길 공고 번호
+    public record ShNoticePage(List<RegisteredShNotice> items, boolean hasNext) {} // 화면의 목록과 페이지 이동에 필요한 응답
+}
