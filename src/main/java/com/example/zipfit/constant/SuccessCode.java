@@ -29,6 +29,7 @@ public enum SuccessCode {
 
     // 입력 항목
     BASIC_INPUT_FIELDS_FETCHED(HttpStatus.OK, "기본 입력 항목을 조회했습니다."),
+    EXTRA_QUESTIONS_FETCHED(HttpStatus.OK, "공고별 추가 질문을 조회했습니다."),
 
     // 알림 설정
     NOTIFICATION_SETTING_FETCHED(HttpStatus.OK, "알림 설정을 조회했습니다."),
