@@ -23,13 +23,13 @@ import java.util.List; // 등록 목록 응답의 항목을 담음
 
 @RestController // 관리자 공고 API를 Spring에 등록
 @RequiredArgsConstructor // uploadService를 주입받는 생성자를 Lombok이 생성
-@RequestMapping("/admin/notices") // 관리자 공고 API의 공통 주소
-public class AdminNoticeController { // HTTP 요청과 응답을 담당하는 클래스
+@RequestMapping("/admin") // 관리자 공고 API의 공통 주소
+public class AdminController { // HTTP 요청과 응답을 담당하는 클래스
 
     private final ShNoticeUploadService uploadService; // 파일과 공고 저장을 담당하는 서비스
     private final NoticeFileRepository noticeFileRepository; // 등록된 SH 공고와 PDF 정보를 읽음
 
-    @GetMapping("/sh") // 관리자 화면에서 이미 등록한 SH 공고를 조회
+    @GetMapping("/notices/sh") // 관리자 화면에서 이미 등록한 SH 공고를 조회
     public ResponseEntity<ApiResponse<ShNoticePage>> listShNotices(
             @RequestParam(defaultValue = "0") @Min(0) int page // 페이지를 생략하면 가장 최근 항목을 조회
     ) {
@@ -40,7 +40,7 @@ public class AdminNoticeController { // HTTP 요청과 응답을 담당하는 �
         );
     }
 
-    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE) // POST /admin/notices/upload에서 멀티파트 폼을 받음
+    @PostMapping(value = "/notices/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE) // POST /admin/notices/upload에서 멀티파트 폼을 받음
     public ResponseEntity<ApiResponse<UploadResponse>> upload( // 등록 결과를 공통 응답 형식으로 반환
             @RequestPart(value = "file", required = false) MultipartFile file, // 폼의 file을 읽고 누락 여부는 서비스에서 검사
             @RequestParam(value = "title", required = false) String title, // 폼에서 공고 제목을 읽음
