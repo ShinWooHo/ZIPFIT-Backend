@@ -22,6 +22,8 @@ public enum ErrorCode {
     INVALID_NOTICE_FILENAME(HttpStatus.BAD_REQUEST, "공고문 파일명을 300자 이내로 줄여 주세요."), // 원래 파일명이 저장 가능한 길이를 넘을 때 사용
     DUPLICATE_SH_NOTICE_PDF(HttpStatus.CONFLICT, "이미 등록한 SH 공고문 PDF입니다."), // 같은 PDF 내용으로 다시 등록할 때 사용
     UPLOAD_TOO_LARGE(HttpStatus.valueOf(413), "업로드 용량 제한을 초과했습니다."), // 파일이나 요청 전체가 서버 설정의 업로드 한도를 넘었을 때 사용
+    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "공고를 찾을 수 없습니다."),
+    EXTRA_QUESTIONS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "공고별 추가 질문을 불러올 수 없습니다."),
 
     // 공통 (모든 기능에서 사용)
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값을 확인해 주세요."),
