@@ -32,7 +32,11 @@ public enum SuccessCode {
 
     // 알림 설정
     NOTIFICATION_SETTING_FETCHED(HttpStatus.OK, "알림 설정을 조회했습니다."),
-    NOTIFICATION_SETTING_UPDATED(HttpStatus.OK, "알림 설정이 수정되었습니다.");
+    NOTIFICATION_SETTING_UPDATED(HttpStatus.OK, "알림 설정이 수정되었습니다."),
+
+    // 내 추가 정보
+    PROFILE_FETCHED(HttpStatus.OK, "추가 정보 조회 성공"),
+    PROFILE_SAVED(HttpStatus.OK, "추가 정보를 저장했습니다.");
 
     private final HttpStatus status;
     private final String message;
