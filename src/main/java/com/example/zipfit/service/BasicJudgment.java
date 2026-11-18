@@ -2,9 +2,7 @@ package com.example.zipfit.service;
 
 import com.example.zipfit.constant.HousingAnswer;
 import com.example.zipfit.constant.JudgmentStatus;
-import com.example.zipfit.constant.MaritalStatus;
 import com.example.zipfit.constant.Occupation;
-import com.example.zipfit.domain.User;
 import com.example.zipfit.domain.UserProfile;
 import com.example.zipfit.repository.JudgmentRepository.NoticeSnapshot;
 import com.example.zipfit.repository.JudgmentRepository.Rule;
@@ -24,7 +22,7 @@ final class BasicJudgment {
     }
 
     // 공통 조건과 대상 계층별 조건을 평가하여 공고의 기본 판정 상태를 반환한다.
-    static JudgmentStatus evaluate(NoticeSnapshot notice, List<Rule> rules, User user, UserProfile profile) {
+    static JudgmentStatus evaluate(NoticeSnapshot notice, List<Rule> rules, UserProfile profile) {
         // 조건 추출이 승인되지 않았거나 규칙이 없으면 판정할 근거가 부족하다.
         if (!"APPROVED".equals(notice.extractStatus()) || rules.isEmpty()) {
             return NEEDS_REVIEW;
@@ -36,7 +34,7 @@ final class BasicJudgment {
         var segments = new HashMap<String, List<JudgmentStatus>>();
         // 조건을 하나씩 평가하고 적용되는 범위에 결과를 넣는다.
         for (Rule rule : rules) {
-            JudgmentStatus status = evaluateRule(notice, rule, user, profile);
+            JudgmentStatus status = evaluateRule(notice, rule, profile);
             // 계층 코드가 비어 있으면 공통 조건이다.
             if (rule.segment() == null || rule.segment().isBlank()) {
                 common.add(status);
@@ -72,7 +70,7 @@ final class BasicJudgment {
     }
 
     // 규칙 한 건에 맞는 회원 입력을 골라 비교한다.
-    private static JudgmentStatus evaluateRule(NoticeSnapshot notice, Rule rule, User user, UserProfile profile) {
+    private static JudgmentStatus evaluateRule(NoticeSnapshot notice, Rule rule, UserProfile profile) {
         // 검증 여부와 값 형식을 확인한다. 순위, 가산, 소득 기준표, 가구원 수별 규칙은 기본 비교 범위 밖이다.
         if (!rule.verified() || !"VALUE".equals(rule.valueState()) || rule.fieldCode() == null
                 || rule.rank() != null || rule.addonKind() != null || rule.childTier() != null
@@ -80,14 +78,6 @@ final class BasicJudgment {
             return NEEDS_REVIEW;
         }
 
-        // MARITAL_STATUS_EQ는 가입 때 users에 저장한 혼인 상태를 비교하는 조건이다.
-        // 새 기본 매핑은 input_code가 NULL이다. MARITAL_STATUS가 명시된 매핑도 허용한다.
-        if ("MARITAL_STATUS_EQ".equals(rule.fieldCode())
-                && (rule.inputCode() == null || "MARITAL_STATUS".equals(rule.inputCode()))) {
-            // 공고의 value_text가 SINGLE, ENGAGED, MARRIED 중 하나인지 확인한 뒤 계정 값과 비교한다.
-            // 이 조건은 프로필 등록 전에도 평가할 수 있으므로 아래 프로필 누락 검사보다 먼저 처리한다.
-            return equalCode(user.getMaritalStatus(), rule.text(), MaritalStatus.values());
-        }
         // 프로필이 없거나 조건과 입력을 연결할 코드가 없으면 비교할 수 없다.
         if (profile == null || rule.inputCode() == null) {
             return NEEDS_REVIEW;

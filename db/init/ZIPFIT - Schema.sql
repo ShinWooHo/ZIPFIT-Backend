@@ -362,27 +362,6 @@ CREATE INDEX idx_answer_user_field ON user_answer (user_id, input_code);
 
 -- 기존 DB 갱신 시작: 이미 생성된 DB에서는 이 줄부터 파일 끝까지 실행한다.
 
--- 16번에서 저장한 회원·공고별 최신 결과를 15번에서 다시 읽는다.
-CREATE TABLE IF NOT EXISTS notice_judgment
-(
-    -- 판정받은 회원의 식별자다.
-    user_id         BIGINT NOT NULL,
-    -- 판정 대상 공고의 식별자다.
-    notice_id       BIGINT NOT NULL,
-    -- 목록에 표시할 신청 가능, 확인 필요, 신청 불가 상태다.
-    status          ENUM('ELIGIBLE', 'NEEDS_REVIEW', 'INELIGIBLE') NOT NULL,
-    -- 판정에 사용한 회원 기본 정보가 현재 값과 일치하는지 확인한다.
-    profile_version CHAR(64) NOT NULL,
-    -- 판정에 사용한 공고 조건이 현재 기준과 일치하는지 확인한다.
-    rules_version   CHAR(64) NOT NULL,
-    -- 같은 회원과 공고의 조합은 최신 결과 한 행만 저장한다.
-    PRIMARY KEY (user_id, notice_id),
-    -- 회원이 삭제되면 회원의 판정 결과도 삭제한다.
-    CONSTRAINT fk_notice_judgment_user FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
-    -- 공고가 삭제되면 해당 공고의 판정 결과도 삭제한다.
-    CONSTRAINT fk_notice_judgment_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id) ON DELETE CASCADE
-) COMMENT='회원·공고별 최신 최종 판정';
-
 -- ============================================================
 -- ZIPFIT 프로필 입력 항목 등록 및 기존 DB 갱신
 -- ============================================================
@@ -634,8 +613,6 @@ INSERT INTO rule_field (field_code, label, input_code) VALUES
     ('HOMELESS_SELF_EQ', '본인 무주택 여부', 'HOMELESS_SELF'),
     ('HOMELESS_HOUSEHOLD_EQ', '가구원 무주택 여부', 'HOMELESS_HOUSEHOLD'),
     -- 회원이 선택한 학업·직업 상태 목록에 공고가 요구하는 코드가 포함되는지 확인한다.
-    ('OCCUPATION_GROUP_EQ', '학업·직업 상태', 'OCCUPATION_GROUPS'),
-    -- 혼인 상태는 가입할 때 users에 저장한다. 연결할 input_field 행이 없어 NULL을 사용한다.
-    ('MARITAL_STATUS_EQ', '혼인 상태', NULL)
+    ('OCCUPATION_GROUP_EQ', '학업·직업 상태', 'OCCUPATION_GROUPS')
 -- 기존 조건 코드와 충돌하면 같은 키를 대입해 저장된 이름과 입력 매핑을 보존한다.
 ON DUPLICATE KEY UPDATE field_code = VALUES(field_code);
