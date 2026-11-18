@@ -362,6 +362,27 @@ CREATE INDEX idx_answer_user_field ON user_answer (user_id, input_code);
 
 -- 기존 DB 갱신 시작: 이미 생성된 DB에서는 이 줄부터 파일 끝까지 실행한다.
 
+-- 16번에서 저장한 회원·공고별 최신 결과를 15번에서 다시 읽는다.
+CREATE TABLE IF NOT EXISTS notice_judgment
+(
+    -- 판정받은 회원의 식별자다.
+    user_id         BIGINT NOT NULL,
+    -- 판정 대상 공고의 식별자다.
+    notice_id       BIGINT NOT NULL,
+    -- 목록에 표시할 신청 가능, 확인 필요, 신청 불가 상태다.
+    status          ENUM('ELIGIBLE', 'NEEDS_REVIEW', 'INELIGIBLE') NOT NULL,
+    -- 판정에 사용한 회원 기본 정보가 현재 값과 일치하는지 확인한다.
+    profile_version CHAR(64) NOT NULL,
+    -- 판정에 사용한 공고 조건이 현재 기준과 일치하는지 확인한다.
+    rules_version   CHAR(64) NOT NULL,
+    -- 같은 회원과 공고의 조합은 최신 결과 한 행만 저장한다.
+    PRIMARY KEY (user_id, notice_id),
+    -- 회원이 삭제되면 회원의 판정 결과도 삭제한다.
+    CONSTRAINT fk_notice_judgment_user FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE,
+    -- 공고가 삭제되면 해당 공고의 판정 결과도 삭제한다.
+    CONSTRAINT fk_notice_judgment_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id) ON DELETE CASCADE
+) COMMENT='회원·공고별 최신 최종 판정';
+
 -- ============================================================
 -- ZIPFIT 프로필 입력 항목 등록 및 기존 DB 갱신
 -- ============================================================
@@ -590,3 +611,31 @@ VALUES (is_basic), question_template =
 VALUES (question_template), choice_options =
 VALUES (choice_options), unit =
 VALUES (unit);
+
+-- 15번 기본 판정의 조건 코드를 대응하는 프로필 입력 항목과 연결한다.
+-- 각 행은 (공고 조건 코드, 사람이 읽는 이름, 비교할 입력 항목 코드) 순서다.
+-- 공고별 실제 기준값은 eligibility_rule에 저장한다. 아래 행은 비교할 입력과 방법만 정의한다.
+INSERT INTO rule_field (field_code, label, input_code) VALUES
+    -- 생년월일에서 모집공고일 기준 만 나이를 계산한다. MIN은 이상, MAX는 이하다.
+    ('AGE_MIN', '만 나이 하한', 'BIRTH_DATE'),
+    ('AGE_MAX', '만 나이 상한', 'BIRTH_DATE'),
+    -- 프로필의 가구원 수를 공고의 최소 또는 최대 인원과 비교한다.
+    ('HOUSEHOLD_SIZE_MIN', '가구원 수 하한', 'HOUSEHOLD_SIZE'),
+    ('HOUSEHOLD_SIZE_MAX', '가구원 수 상한', 'HOUSEHOLD_SIZE'),
+    -- 프로필의 본인 월소득과 공고의 본인 월소득 상한을 만원 단위로 비교한다.
+    ('MONTHLY_INCOME_MAX', '본인 월소득 상한', 'MONTHLY_INCOME'),
+    -- 한 입력 항목 안의 본인 명의 금액과 세대 합산 금액 중 조건 코드에 맞는 값을 꺼낸다.
+    ('TOTAL_ASSETS_SELF_MAX', '본인 총자산 상한', 'TOTAL_ASSETS'),
+    ('TOTAL_ASSETS_HOUSEHOLD_MAX', '세대 총자산 상한', 'TOTAL_ASSETS'),
+    -- 자동차 가액도 본인 명의와 세대 합산을 구분하여 각각의 상한과 비교한다.
+    ('CAR_VALUE_SELF_MAX', '본인 자동차 가액 상한', 'CAR_VALUE'),
+    ('CAR_VALUE_HOUSEHOLD_MAX', '세대 자동차 가액 상한', 'CAR_VALUE'),
+    -- 본인과 가구원 전체의 무주택 응답을 각각 조건의 TRUE 또는 FALSE와 비교한다.
+    ('HOMELESS_SELF_EQ', '본인 무주택 여부', 'HOMELESS_SELF'),
+    ('HOMELESS_HOUSEHOLD_EQ', '가구원 무주택 여부', 'HOMELESS_HOUSEHOLD'),
+    -- 회원이 선택한 학업·직업 상태 목록에 공고가 요구하는 코드가 포함되는지 확인한다.
+    ('OCCUPATION_GROUP_EQ', '학업·직업 상태', 'OCCUPATION_GROUPS'),
+    -- 혼인 상태는 가입할 때 users에 저장한다. 연결할 input_field 행이 없어 NULL을 사용한다.
+    ('MARITAL_STATUS_EQ', '혼인 상태', NULL)
+-- 기존 조건 코드와 충돌하면 같은 키를 대입해 저장된 이름과 입력 매핑을 보존한다.
+ON DUPLICATE KEY UPDATE field_code = VALUES(field_code);
