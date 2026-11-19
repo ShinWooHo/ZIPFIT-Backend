@@ -15,6 +15,10 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum SuccessCode {
 
+    // 공통
+    COMMON_CODES_FETCHED(HttpStatus.OK, "공통 코드를 조회했습니다."),
+
+    // 공고
     NOTICE_UPLOADED(HttpStatus.CREATED, "SH 공고문을 등록했습니다."), // 공고가 새로 등록되면 HTTP 201을 반환
     SH_NOTICES_FETCHED(HttpStatus.OK, "등록한 SH 공고를 조회했습니다."), // 등록 내역 조회에 성공하면 HTTP 200을 반환
 
@@ -41,6 +45,8 @@ public enum SuccessCode {
 
     // 회원 탈퇴
     WITHDRAW_SUCCESS(HttpStatus.OK, "회원 탈퇴가 완료되었습니다.");
+
+
 
     private final HttpStatus status;
     private final String message;
