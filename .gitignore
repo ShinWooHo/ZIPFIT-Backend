@@ -38,3 +38,5 @@ out/
 
 .env
 *~
+# IntelliJ HTTP 클라이언트 테스트 계정 (로컬 전용)
+http-client.private.env.json

@@ -1,6 +1,7 @@
 package com.example.zipfit.service;
 
 import com.example.zipfit.domain.Notice;
+import com.example.zipfit.service.NoticeCollectService;
 import com.example.zipfit.repository.NoticeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,8 @@ public class NoticeCollectJob {
         int ok = 0;     // 성공한 공고 수
         int fail = 0;   // 실패한 공고 수
         for (Notice n : notices) {
+            // 접수일이 이미 채워진 공고는 상세를 다시 부르지 않음 (API 호출 아끼기)
+            if (n.getApplyStartDate() != null) continue;
             try {
                 noticeCollectService.collectDetail(n.getId());   // 공고 하나 = 트랜잭션 하나
                 ok++;
