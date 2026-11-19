@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * input_field 테이블에서 화면의 입력 항목 정의를 읽기 위한 JPA 엔티티.
- * 이 조회에 사용하는 6개 컬럼을 매핑한다. DB의 나머지 컬럼은 확인 안내와 질문 정의에 쓰인다.
+ * 기본 입력 항목과 공고별 추가 질문에 필요한 컬럼을 매핑한다.
  */
 @Entity
 @Table(name = "input_field")
@@ -32,6 +32,10 @@ public class InputField {
     // 기본 항목 여부다. 회원가입에서 받는 혼인 정보도 기본 항목이므로 서비스에서 조회 범위를 좁힌다.
     @Column(name = "is_basic")
     private Boolean basic;
+
+    // 추가 질문 조회 (13번) 조회에서 서비스가 사용자에게 보여줄 문구로 사용한다.
+    @Column(name = "question_template")
+    private String questionTemplate;
 
     // 선택 코드와 표시 문구를 담은 JSON 문자열이다. 서비스에서 객체 목록으로 변환한다.
     @Column(name = "choice_options")

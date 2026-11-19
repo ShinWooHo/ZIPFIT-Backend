@@ -15,11 +15,22 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum ErrorCode {
 
+    NOTICE_PDF_REQUIRED(HttpStatus.BAD_REQUEST, "등록할 공고문 PDF를 선택해 주세요."), // 파일을 보내지 않았거나 파일 내용이 비었을 때 사용
+    INVALID_NOTICE_PDF(HttpStatus.BAD_REQUEST, "PDF 형식의 공고문을 올려 주세요."), // 업로드 파일에 PDF 헤더가 없을 때 사용
+    INVALID_NOTICE_TITLE(HttpStatus.BAD_REQUEST, "공고 제목을 1~300자로 입력해 주세요."), // 제목이 비었거나 저장 가능한 길이를 넘을 때 사용
+    INVALID_NOTICE_URL(HttpStatus.BAD_REQUEST, "SH 공식 공고 게시글의 HTTPS 주소를 입력해 주세요."), // 공고 주소가 비었거나 올바르지 않을 때 사용
+    INVALID_NOTICE_FILENAME(HttpStatus.BAD_REQUEST, "공고문 파일명을 300자 이내로 줄여 주세요."), // 원래 파일명이 저장 가능한 길이를 넘을 때 사용
+    DUPLICATE_SH_NOTICE_PDF(HttpStatus.CONFLICT, "이미 등록한 SH 공고문 PDF입니다."), // 같은 PDF 내용으로 다시 등록할 때 사용
+    UPLOAD_TOO_LARGE(HttpStatus.valueOf(413), "업로드 용량 제한을 초과했습니다."), // 파일이나 요청 전체가 서버 설정의 업로드 한도를 넘었을 때 사용
+    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "공고를 찾을 수 없습니다."),
+    EXTRA_QUESTIONS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "공고별 추가 질문을 불러올 수 없습니다."),
+
     // 공통 (모든 기능에서 사용)
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값을 확인해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 후 다시 시도해 주세요."),
     DATA_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "데이터를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요."), // DB에 연결할 수 없을 때 사용해요.
     INVALID_REQUEST_BODY(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않습니다."),
+    COMMON_CODE_NOT_FOUND(HttpStatus.NOT_FOUND, "없는 공통 코드 종류입니다."),
 
     // 회원 (인증·회원가입 내 정보)
     MARRIAGE_DATE_REQUIRED(HttpStatus.BAD_REQUEST, "기혼이면 혼인일을 입력해 주세요."),
@@ -33,9 +44,11 @@ public enum ErrorCode {
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "다시 로그인해 주세요."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
 
-    // 공고
-    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "공고를 찾을 수 없습니다."),
-    INPUT_FIELDS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "기본 입력 항목을 불러올 수 없습니다.");
+    // 기본 입력 항목 조회에 실패했을 때 사용하는 오류 코드
+    INPUT_FIELDS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "기본 입력 항목을 불러올 수 없습니다."),
+
+    // 알림 설정
+    NOTIFICATION_SETTING_NOT_FOUND(HttpStatus.NOT_FOUND, "알림 설정을 찾을 수 없습니다.");
 
     private final HttpStatus status; // 응답 HTTP 상태코드
     private final String message;    // 화면에 보이는 메시지

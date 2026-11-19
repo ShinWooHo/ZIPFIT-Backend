@@ -1,5 +1,6 @@
 package com.example.zipfit.service;
 
+import com.example.zipfit.dto.notification.UpdateNotificationSettingRequestDto;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.dto.auth.SignupRequestDto;
@@ -85,6 +86,34 @@ public class UserService {
         // 새로 만든 회원 번호 리턴
         return user.getId();
     }
+    @Transactional
+    public UpdateNotificationSettingRequestDto getNotificationSetting(Long userId) {
+        NotificationSetting setting = notificationSettingRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTIFICATION_SETTING_NOT_FOUND));
+        return new UpdateNotificationSettingRequestDto(
+                setting.getNewNoticeYn(),
+                setting.getRecommendYn(),
+                setting.getChannel(),
+                setting.getContact(),
+                setting.getConsentAt()
+        );
+    }
+
+    @Transactional
+    public UpdateNotificationSettingRequestDto updateNotificationSetting(
+            Long userId, UpdateNotificationSettingRequestDto request) {
+        NotificationSetting setting = notificationSettingRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTIFICATION_SETTING_NOT_FOUND));
+        setting.updateSettings(request.newNoticeYn(), request.recommendYn());
+        // 반환값으로 수정 후 상태 리턴
+        return new UpdateNotificationSettingRequestDto(
+                setting.getNewNoticeYn(),
+                setting.getRecommendYn(),
+                setting.getChannel(),
+                setting.getContact(),
+                setting.getConsentAt()
+        );
+    }
 
     /**
      * 이메일 중복 확인 (GET /auth/check-email, API 28)
@@ -94,5 +123,10 @@ public class UserService {
         if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
+    }
+
+    @Transactional
+    public void withdraw(Long userId) {
+        userRepository.deleteById(userId);
     }
 }

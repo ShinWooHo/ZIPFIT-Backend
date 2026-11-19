@@ -40,3 +40,5 @@ out/
 *~
 # IntelliJ HTTP 클라이언트 테스트 계정 (로컬 전용)
 http-client.private.env.json
+# 관리자가 올린 원본 PDF는 Git에 포함하지 않음
+/data/private/notice-pdfs/

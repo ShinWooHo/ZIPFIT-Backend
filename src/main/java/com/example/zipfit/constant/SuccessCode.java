@@ -15,6 +15,15 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum SuccessCode {
 
+    // 공통
+    COMMON_CODES_FETCHED(HttpStatus.OK, "공통 코드를 조회했습니다."),
+
+    // 공고
+    NOTICE_UPLOADED(HttpStatus.CREATED, "SH 공고문을 등록했습니다."), // 공고가 새로 등록되면 HTTP 201을 반환
+    SH_NOTICES_FETCHED(HttpStatus.OK, "등록한 SH 공고를 조회했습니다."), // 등록 내역 조회에 성공하면 HTTP 200을 반환
+    NOTICE_LIST_FETCHED(HttpStatus.OK, "공고 목록을 조회했습니다."),
+    NOTICE_DETAIL_FETCHED(HttpStatus.OK, "공고 상세를 조회했습니다."),
+
     // 회원
     SIGNUP_SUCCESS(HttpStatus.CREATED, "회원가입이 완료되었습니다."),
     EMAIL_AVAILABLE(HttpStatus.OK, "사용할 수 있는 이메일 입니다."),
@@ -24,11 +33,22 @@ public enum SuccessCode {
     // 토큰
     TOKEN_REFRESHED(HttpStatus.OK, "토큰이 재발급되었습니다."),
 
-    BASIC_INPUT_FIELDS_FETCHED(HttpStatus.OK, "기본 입력 항목을 조회했습니다."),
 
-    //공고
-    NOTICE_LIST_FETCHED(HttpStatus.OK, "공고 목록을 조회했습니다."),
-    NOTICE_DETAIL_FETCHED(HttpStatus.OK, "공고 상세를 조회했습니다.");
+    // 입력 항목
+    BASIC_INPUT_FIELDS_FETCHED(HttpStatus.OK, "기본 입력 항목을 조회했습니다."),
+    EXTRA_QUESTIONS_FETCHED(HttpStatus.OK, "공고별 추가 질문을 조회했습니다."),
+
+    // 알림 설정
+    NOTIFICATION_SETTING_FETCHED(HttpStatus.OK, "알림 설정을 조회했습니다."),
+    NOTIFICATION_SETTING_UPDATED(HttpStatus.OK, "알림 설정이 수정되었습니다."),
+
+    // 내 추가 정보
+    PROFILE_FETCHED(HttpStatus.OK, "추가 정보 조회 성공"),
+    PROFILE_SAVED(HttpStatus.OK, "추가 정보를 저장했습니다."),
+
+    // 회원 탈퇴
+    WITHDRAW_SUCCESS(HttpStatus.OK, "회원 탈퇴가 완료되었습니다.");
+
 
     private final HttpStatus status;
     private final String message;
