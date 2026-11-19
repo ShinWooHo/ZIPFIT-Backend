@@ -21,10 +21,10 @@ public record ProfileDataDto(
         @NotNull(message = "월소득을 입력해 주세요.") @PositiveOrZero(message = "월소득은 0 이상이어야 합니다.") Long monthlyIncome,
 
         @NotNull(message = "총자산(본인 명의)을 입력해 주세요.") Long totalAssetsSelf,
-        @NotNull(message = "총자산(세대 합산)을 입력해 주세요.") Long totalAssetsHousehold,
+        Long totalAssetsHousehold,
 
         @NotNull(message = "자동차 가액(본인 명의)을 입력해 주세요.") @PositiveOrZero(message = "자동차 가액은 0 이상이어야 합니다.") Long carValueSelf,
-        @NotNull(message = "자동차 가액(세대 합산)을 입력해 주세요.") @PositiveOrZero(message = "자동차 가액은 0 이상이어야 합니다.") Long carValueHousehold
+        @PositiveOrZero(message = "자동차 가액은 0 이상이어야 합니다.") Long carValueHousehold
 ) {
     // '해당없음'은 다른 직업 상태와 동시에 선택할 수 없다.
     @JsonIgnore
