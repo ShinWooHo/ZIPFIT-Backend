@@ -3,6 +3,7 @@ package com.example.zipfit.service;
 import com.example.zipfit.constant.HousingAnswer;
 import com.example.zipfit.constant.JudgmentStatus;
 import com.example.zipfit.constant.MaritalStatus;
+import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.constant.Occupation;
 import com.example.zipfit.domain.User;
 import com.example.zipfit.domain.UserProfile;
@@ -34,7 +35,7 @@ final class BasicJudgment {
     // 16번은 답변 비교를 연결하고 공통 조건 및 계층별 결과 합산은 그대로 사용한다.
     static JudgmentStatus evaluate(NoticeSnapshot notice, List<Rule> rules, Function<Rule, JudgmentStatus> ruleEvaluator) {
         // 조건 추출이 승인되지 않았거나 규칙이 없으면 판정할 근거가 부족하다.
-        if (!"APPROVED".equals(notice.extractStatus()) || rules.isEmpty()) {
+        if (notice.extractStatus() != NoticeExtractStatus.APPROVED || rules.isEmpty()) {
             return NEEDS_REVIEW;
         }
 

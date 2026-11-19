@@ -1,5 +1,6 @@
 package com.example.zipfit.service;
 
+import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.UserProfile;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse.ReviewReason;
@@ -71,7 +72,7 @@ public class JudgmentService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOTICE_NOT_FOUND));
 
         // 검증된 개별 질문이 있어도 공고 전체가 미승인이면 판정 진행을 보류한다.
-        if (!"APPROVED".equals(notice.extractStatus())) {
+        if (notice.extractStatus() != NoticeExtractStatus.APPROVED) {
             return new FinalJudgmentResponse(noticeId, NEEDS_REVIEW, ReviewReason.NOTICE_NOT_APPROVED);
         }
 

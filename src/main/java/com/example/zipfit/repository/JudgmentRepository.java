@@ -1,5 +1,6 @@
 package com.example.zipfit.repository;
 
+import com.example.zipfit.constant.NoticeExtractStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -22,7 +23,7 @@ public class JudgmentRepository {
                 ORDER BY notice_id DESC
                 """).query((rs, row) -> new NoticeSnapshot(
                 rs.getLong("notice_id"), rs.getString("title"),
-                rs.getObject("notice_date", LocalDate.class), rs.getString("extract_status")
+                rs.getObject("notice_date", LocalDate.class), toExtractStatus(rs.getString("extract_status"))
         )).list();
     }
 
@@ -53,7 +54,7 @@ public class JudgmentRepository {
                 WHERE notice_id = :id
                 """).param("id", noticeId).query((rs, row) -> new NoticeSnapshot(
                 rs.getLong("notice_id"), rs.getString("title"),
-                rs.getObject("notice_date", LocalDate.class), rs.getString("extract_status")
+                rs.getObject("notice_date", LocalDate.class), toExtractStatus(rs.getString("extract_status"))
         )).optional();
     }
 
@@ -76,7 +77,12 @@ public class JudgmentRepository {
         )).list();
     }
 
-    public record NoticeSnapshot(long noticeId, String title, LocalDate noticeDate, String extractStatus) {
+    // JDBC 조회 결과도 enum으로 변환한다. 기존 DB의 NULL은 미승인으로 판정할 수 있도록 유지한다.
+    private static NoticeExtractStatus toExtractStatus(String status) {
+        return status == null ? null : NoticeExtractStatus.valueOf(status);
+    }
+
+    public record NoticeSnapshot(long noticeId, String title, LocalDate noticeDate, NoticeExtractStatus extractStatus) {
     }
 
     public record Rule(long noticeId, String segment, Integer rank,

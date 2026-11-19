@@ -1,6 +1,7 @@
 package com.example.zipfit.service;
 
 import com.example.zipfit.constant.MaritalStatus;
+import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.User;
 import com.example.zipfit.domain.UserProfile;
 import com.example.zipfit.dto.input.ExtraQuestionResponse;
@@ -13,6 +14,8 @@ import com.example.zipfit.repository.JudgmentRepository.Rule;
 import com.example.zipfit.repository.UserProfileRepository;
 import com.example.zipfit.repository.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
@@ -22,6 +25,8 @@ import java.util.Map;
 import java.util.Optional;
 
 import static com.example.zipfit.constant.JudgmentStatus.*;
+import static com.example.zipfit.constant.NoticeExtractStatus.APPROVED;
+import static com.example.zipfit.constant.NoticeExtractStatus.PENDING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
@@ -37,7 +42,7 @@ class JudgmentServiceTest {
     void evaluatesBasicIncomeAndAdditionalPaymentsTogether() {
         // 같은 공고에 기본 소득 상한과 추가 질문인 청약통장 납입 하한을 함께 둔다.
         when(users.findById(7L)).thenReturn(Optional.of(mock(User.class)));
-        when(judgments.findNotice(1L)).thenReturn(Optional.of(new NoticeSnapshot(1, "공고", null, "APPROVED")));
+        when(judgments.findNotice(1L)).thenReturn(Optional.of(new NoticeSnapshot(1, "공고", null, APPROVED)));
         when(questions.findByNoticeId(1L)).thenReturn(List.of(
                 new ExtraQuestionResponse("PAYMENT_COUNT", "납입 횟수", "몇 회 납입했나요?", "NUMBER", List.of(), "회")));
         var paymentRule = new Rule(1, null, null, "PAYMENT_COUNT_MIN", "PAYMENT_COUNT",
@@ -70,11 +75,12 @@ class JudgmentServiceTest {
                 .isInstanceOf(BusinessException.class);
     }
 
-    @Test
-    void reportsUnapprovedNoticeBeforeLookingUpQuestions() {
-        // 공고 승인 대기는 추가 답변으로 해결할 수 없으므로 전용 사유를 반환한다.
+    @ParameterizedTest
+    @EnumSource(value = NoticeExtractStatus.class, names = {"PENDING", "REVIEW_REQUIRED"})
+    void reportsUnapprovedNoticeBeforeLookingUpQuestions(NoticeExtractStatus extractStatus) {
+        // 추출 대기와 관리자 검수 필요는 모두 승인 전이므로 추가 질문을 조회하지 않는다.
         when(users.findById(7L)).thenReturn(Optional.of(mock(User.class)));
-        when(judgments.findNotice(1L)).thenReturn(Optional.of(new NoticeSnapshot(1, "공고", null, "PENDING")));
+        when(judgments.findNotice(1L)).thenReturn(Optional.of(new NoticeSnapshot(1, "공고", null, extractStatus)));
         var result = service.judgeNotice(7L, 1L, Map.of());
         assertThat(result.status()).isEqualTo(NEEDS_REVIEW);
         assertThat(result.reviewReason()).isEqualTo(ReviewReason.NOTICE_NOT_APPROVED);
@@ -87,8 +93,8 @@ class JudgmentServiceTest {
         when(users.findById(7L)).thenReturn(Optional.of(mock(User.class)));
         when(profiles.findById(7L)).thenReturn(Optional.of(profile));
         when(judgments.findNotices()).thenReturn(List.of(
-                new NoticeSnapshot(2, "대기 중인 공고", null, "PENDING"),
-                new NoticeSnapshot(1, "소득 상한 공고", null, "APPROVED")
+                new NoticeSnapshot(2, "대기 중인 공고", null, PENDING),
+                new NoticeSnapshot(1, "소득 상한 공고", null, APPROVED)
         ));
         when(judgments.findRules()).thenReturn(List.of(incomeRule(1), incomeRule(2)));
 
@@ -113,7 +119,7 @@ class JudgmentServiceTest {
 
     @Test
     void leavesOutOfScopeRulesForDetailedJudgment() {
-        var notice = new NoticeSnapshot(1, "공고", null, "APPROVED");
+        var notice = new NoticeSnapshot(1, "공고", null, APPROVED);
         var profile = mock(UserProfile.class);
         when(profile.getMonthlyIncome()).thenReturn(250L);
         var additionalRule = new Rule(1, null, null, "PAYMENT_COUNT_MIN", "PAYMENT_COUNT",
@@ -128,7 +134,7 @@ class JudgmentServiceTest {
         var user = mock(User.class);
         var noticeDate = LocalDate.of(2026, 11, 19);
         when(users.findById(7L)).thenReturn(Optional.of(user));
-        when(judgments.findNotices()).thenReturn(List.of(new NoticeSnapshot(1, "공고", noticeDate, "APPROVED")));
+        when(judgments.findNotices()).thenReturn(List.of(new NoticeSnapshot(1, "공고", noticeDate, APPROVED)));
         var maritalRule = new Rule(1, null, null, "MARITAL_STATUS_EQ", null,
                 null, "VALUE", null, "MARRIED", null, null, null, true);
         var durationRule = new Rule(1, null, null, "MARRIAGE_DURATION_MONTHS_MAX", null,
