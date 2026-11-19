@@ -24,7 +24,11 @@ public enum SuccessCode {
     // 토큰
     TOKEN_REFRESHED(HttpStatus.OK, "토큰이 재발급되었습니다."),
 
-    BASIC_INPUT_FIELDS_FETCHED(HttpStatus.OK, "기본 입력 항목을 조회했습니다.");
+    BASIC_INPUT_FIELDS_FETCHED(HttpStatus.OK, "기본 입력 항목을 조회했습니다."),
+
+    //공고
+    NOTICE_LIST_FETCHED(HttpStatus.OK, "공고 목록을 조회했습니다."),
+    NOTICE_DETAIL_FETCHED(HttpStatus.OK, "공고 상세를 조회했습니다.");
 
     private final HttpStatus status;
     private final String message;

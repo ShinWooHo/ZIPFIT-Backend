@@ -1,0 +1,47 @@
+### 테스트 계정 만들기 (처음 한 번만. 이미 있으면 이메일 중복 오류가 나도 괜찮음)
+POST http://localhost:8080/auth/signup
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "name": "테스트",
+  "maritalStatus": "SINGLE",
+  "privacyAgreed": true,
+  "notificationAgreed": false
+}
+
+### 로그인 (토큰을 token 변수에 저장)
+POST http://localhost:8080/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+> {% client.global.set("token", response.body.data.accessToken); %}
+
+### #7 목록 첫 페이지
+GET http://localhost:8080/notices?page=1&size=3
+Authorization: Bearer {{token}}
+
+### #7 지역 필터
+GET http://localhost:8080/notices?region=서울특별시&size=3
+Authorization: Bearer {{token}}
+
+### 토큰 없이 호출 (막혀야 정상)
+GET http://localhost:8080/notices
+
+
+### #8 상세 (공급정보 4건, 첨부 6건 있는 공고)
+GET http://localhost:8080/notices/3596
+Authorization: Bearer {{token}}
+
+### #8 정정된 원공고 → correctedNoticeId에 3494가 나와야 정상
+GET http://localhost:8080/notices/3503
+Authorization: Bearer {{token}}
+
+### #8 없는 공고 → 404 NOTICE_NOT_FOUND
+GET http://localhost:8080/notices/999999
+Authorization: Bearer {{token}}
