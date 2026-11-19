@@ -37,7 +37,10 @@ public enum SuccessCode {
 
     // 내 추가 정보
     PROFILE_FETCHED(HttpStatus.OK, "추가 정보 조회 성공"),
-    PROFILE_SAVED(HttpStatus.OK, "추가 정보를 저장했습니다.");
+    PROFILE_SAVED(HttpStatus.OK, "추가 정보를 저장했습니다."),
+
+    // 회원 탈퇴
+    WITHDRAW_SUCCESS(HttpStatus.OK, "회원 탈퇴가 완료되었습니다.");
 
     private final HttpStatus status;
     private final String message;
