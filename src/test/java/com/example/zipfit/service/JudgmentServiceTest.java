@@ -1,5 +1,7 @@
 package com.example.zipfit.service;
 
+import com.example.zipfit.constant.MaritalStatus;
+import com.example.zipfit.domain.User;
 import com.example.zipfit.domain.UserProfile;
 import com.example.zipfit.dto.judgment.JudgmentSummary;
 import com.example.zipfit.repository.JudgmentRepository;
@@ -10,6 +12,7 @@ import com.example.zipfit.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,7 +29,7 @@ class JudgmentServiceTest {
     @Test
     void recalculatesFromCurrentBasicProfileOnEachRequest() {
         var profile = mock(UserProfile.class);
-        when(users.existsById(7L)).thenReturn(true);
+        when(users.findById(7L)).thenReturn(Optional.of(mock(User.class)));
         when(profiles.findById(7L)).thenReturn(Optional.of(profile));
         when(judgments.findNotices()).thenReturn(List.of(
                 new NoticeSnapshot(2, "대기 중인 공고", null, "PENDING"),
@@ -58,16 +61,35 @@ class JudgmentServiceTest {
         var notice = new NoticeSnapshot(1, "공고", null, "APPROVED");
         var profile = mock(UserProfile.class);
         when(profile.getMonthlyIncome()).thenReturn(250L);
-        var maritalRule = new Rule(1, null, null, "MARITAL_STATUS_EQ", null,
-                null, "VALUE", null, "MARRIED", null, null, null, true);
         var additionalRule = new Rule(1, null, null, "PAYMENT_COUNT_MIN", "PAYMENT_COUNT",
                 null, "VALUE", BigDecimal.ONE, null, null, null, null, true);
 
-        // 기본 소득 조건을 충족해도 혼인이나 추가 답변 조건을 15번에서 확정할 수 없다.
-        assertThat(BasicJudgment.evaluate(notice, List.of(incomeRule(1), maritalRule), profile))
+        assertThat(BasicJudgment.evaluate(notice, List.of(incomeRule(1), additionalRule), profile, mock(User.class)))
                 .isEqualTo(NEEDS_REVIEW);
-        assertThat(BasicJudgment.evaluate(notice, List.of(incomeRule(1), additionalRule), profile))
-                .isEqualTo(NEEDS_REVIEW);
+    }
+
+    @Test
+    void evaluatesSignupMaritalInformationWithoutProfile() {
+        var user = mock(User.class);
+        var noticeDate = LocalDate.of(2026, 11, 19);
+        when(users.findById(7L)).thenReturn(Optional.of(user));
+        when(judgments.findNotices()).thenReturn(List.of(new NoticeSnapshot(1, "공고", noticeDate, "APPROVED")));
+        var maritalRule = new Rule(1, null, null, "MARITAL_STATUS_EQ", null,
+                null, "VALUE", null, "MARRIED", null, null, null, true);
+        var durationRule = new Rule(1, null, null, "MARRIAGE_DURATION_MONTHS_MAX", null,
+                null, "VALUE", BigDecimal.valueOf(84), null, null, null, null, true);
+        when(judgments.findRules()).thenReturn(List.of(maritalRule, durationRule));
+
+        when(user.getMaritalStatus()).thenReturn(MaritalStatus.MARRIED);
+        assertThat(service.findAll(7L).getFirst().status()).isEqualTo(NEEDS_REVIEW);
+        when(user.getMarriageDate()).thenReturn(noticeDate.minusMonths(84));
+        assertThat(service.findAll(7L).getFirst().status()).isEqualTo(ELIGIBLE);
+        when(user.getMarriageDate()).thenReturn(noticeDate.minusMonths(84).minusDays(1));
+        assertThat(service.findAll(7L).getFirst().status()).isEqualTo(INELIGIBLE);
+        when(user.getMarriageDate()).thenReturn(noticeDate.minusMonths(84));
+        when(user.getMaritalStatus()).thenReturn(MaritalStatus.ENGAGED);
+        when(judgments.findRules()).thenReturn(List.of(maritalRule));
+        assertThat(service.findAll(7L).getFirst().status()).isEqualTo(INELIGIBLE);
     }
 
     private Rule incomeRule(long noticeId) {

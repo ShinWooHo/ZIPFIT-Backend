@@ -613,6 +613,9 @@ INSERT INTO rule_field (field_code, label, input_code) VALUES
     ('HOMELESS_SELF_EQ', '본인 무주택 여부', 'HOMELESS_SELF'),
     ('HOMELESS_HOUSEHOLD_EQ', '가구원 무주택 여부', 'HOMELESS_HOUSEHOLD'),
     -- 회원이 선택한 학업·직업 상태 목록에 공고가 요구하는 코드가 포함되는지 확인한다.
-    ('OCCUPATION_GROUP_EQ', '학업·직업 상태', 'OCCUPATION_GROUPS')
+    ('OCCUPATION_GROUP_EQ', '학업·직업 상태', 'OCCUPATION_GROUPS'),
+    -- 회원가입에서 받은 값으로 평가하므로 가입 후 입력 항목에는 연결하지 않는다.
+    ('MARITAL_STATUS_EQ', '혼인 여부', NULL),
+    ('MARRIAGE_DURATION_MONTHS_MAX', '혼인 기간 상한(개월)', NULL)
 -- 기존 조건 코드와 충돌하면 같은 키를 대입해 저장된 이름과 입력 매핑을 보존한다.
 ON DUPLICATE KEY UPDATE field_code = VALUES(field_code);

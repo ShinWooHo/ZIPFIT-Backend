@@ -2,12 +2,15 @@ package com.example.zipfit.service;
 
 import com.example.zipfit.constant.HousingAnswer;
 import com.example.zipfit.constant.JudgmentStatus;
+import com.example.zipfit.constant.MaritalStatus;
 import com.example.zipfit.constant.Occupation;
+import com.example.zipfit.domain.User;
 import com.example.zipfit.domain.UserProfile;
 import com.example.zipfit.repository.JudgmentRepository.NoticeSnapshot;
 import com.example.zipfit.repository.JudgmentRepository.Rule;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,7 +25,7 @@ final class BasicJudgment {
     }
 
     // 공통 조건과 대상 계층별 조건을 평가하여 공고의 기본 판정 상태를 반환한다.
-    static JudgmentStatus evaluate(NoticeSnapshot notice, List<Rule> rules, UserProfile profile) {
+    static JudgmentStatus evaluate(NoticeSnapshot notice, List<Rule> rules, UserProfile profile, User user) {
         // 조건 추출이 승인되지 않았거나 규칙이 없으면 판정할 근거가 부족하다.
         if (!"APPROVED".equals(notice.extractStatus()) || rules.isEmpty()) {
             return NEEDS_REVIEW;
@@ -34,7 +37,8 @@ final class BasicJudgment {
         var segments = new HashMap<String, List<JudgmentStatus>>();
         // 조건을 하나씩 평가하고 적용되는 범위에 결과를 넣는다.
         for (Rule rule : rules) {
-            JudgmentStatus status = evaluateRule(notice, rule, profile);
+            // 이 공고의 규칙 하나를 평가한다. 규칙 코드에 따라 profile 또는 user를 읽는다.
+            JudgmentStatus status = evaluateRule(notice, rule, profile, user);
             // 계층 코드가 비어 있으면 공통 조건이다.
             if (rule.segment() == null || rule.segment().isBlank()) {
                 common.add(status);
@@ -70,12 +74,22 @@ final class BasicJudgment {
     }
 
     // 규칙 한 건에 맞는 회원 입력을 골라 비교한다.
-    private static JudgmentStatus evaluateRule(NoticeSnapshot notice, Rule rule, UserProfile profile) {
+    private static JudgmentStatus evaluateRule(NoticeSnapshot notice, Rule rule, UserProfile profile, User user) {
         // 검증 여부와 값 형식을 확인한다. 순위, 가산, 소득 기준표, 가구원 수별 규칙은 기본 비교 범위 밖이다.
         if (!rule.verified() || !"VALUE".equals(rule.valueState()) || rule.fieldCode() == null
                 || rule.rank() != null || rule.addonKind() != null || rule.childTier() != null
                 || rule.incomeBasis() != null || rule.householdSize() != null) {
             return NEEDS_REVIEW;
+        }
+
+        // 회원가입에서 받은 값은 프로필 등록 여부와 관계없이 비교한다.
+        if ("MARITAL_STATUS_EQ".equals(rule.fieldCode())) {
+            // 가입 시 저장한 회원 상태를 공고의 value_text와 비교한다. 유효한 값은 SINGLE, ENGAGED, MARRIED다.
+            return equalCode(user.getMaritalStatus(), rule.text(), MaritalStatus.values());
+        }
+        if ("MARRIAGE_DURATION_MONTHS_MAX".equals(rule.fieldCode())) {
+            // 혼인 기간 비교에 필요한 공고일과 회원 정보를 전달한다.
+            return compareMarriageDuration(rule, notice.noticeDate(), user);
         }
 
         // 프로필이 없거나 조건과 입력을 연결할 코드가 없으면 비교할 수 없다.
@@ -111,6 +125,35 @@ final class BasicJudgment {
             // 추가 입력이 필요한 규칙과 해석할 수 없는 규칙은 확인 필요로 처리한다.
             default -> NEEDS_REVIEW;
         };
+    }
+
+    private static JudgmentStatus compareMarriageDuration(Rule rule, LocalDate noticeDate, User user) {
+        // 공고 규칙의 value_num은 허용되는 최대 혼인 개월 수다. 예를 들어 7년은 84개월이다.
+        BigDecimal months = rule.amount();
+        // 기준값은 0 이상의 정수 개월이어야 하며, 정수 범위에 들어야 한다.
+        if (months == null || months.signum() < 0 || months.stripTrailingZeros().scale() > 0
+                || months.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) > 0
+                // 회원의 혼인 상태가 확인되어야 기간 조건을 평가할 수 있다.
+                || user.getMaritalStatus() == null) {
+            return NEEDS_REVIEW;
+        }
+        // 혼인 기간 조건은 기혼자에게 적용한다. 미혼과 예비신혼은 이 조건을 충족하지 못한다.
+        if (user.getMaritalStatus() != MaritalStatus.MARRIED) {
+            return INELIGIBLE;
+        }
+        // 기혼자의 회원가입 정보에서 혼인일을 꺼낸다.
+        LocalDate marriageDate = user.getMarriageDate();
+        // 비교할 두 날짜 중 하나가 없으면 신청 가능 여부를 확정할 수 없다.
+        if (noticeDate == null || marriageDate == null) {
+            return NEEDS_REVIEW;
+        }
+        // 모집공고일 이후 혼인했다면 모집공고일 기준으로 조건을 충족하지 못한다.
+        if (marriageDate.isAfter(noticeDate)) {
+            return INELIGIBLE;
+        }
+
+        // 혼인일에 기준 개월을 더한다. 공고일이 그 날짜까지면 충족하고 하루라도 지나면 불충족이다.
+        return noticeDate.isAfter(marriageDate.plusMonths(months.intValueExact())) ? INELIGIBLE : ELIGIBLE;
     }
 
     // 나이, 가구원 수, 금액을 숫자 경계값과 비교한다.
