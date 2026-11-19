@@ -15,6 +15,7 @@ import java.time.Period;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Function;
 
 import static com.example.zipfit.constant.JudgmentStatus.*;
 
@@ -26,6 +27,12 @@ final class BasicJudgment {
 
     // 공통 조건과 대상 계층별 조건을 평가하여 공고의 기본 판정 상태를 반환한다.
     static JudgmentStatus evaluate(NoticeSnapshot notice, List<Rule> rules, UserProfile profile, User user) {
+        // 15번은 기존 기본정보 비교만 사용한다.
+        return evaluate(notice, rules, rule -> evaluateRule(notice, rule, profile, user));
+    }
+
+    // 16번은 답변 비교를 연결하고 공통 조건 및 계층별 결과 합산은 그대로 사용한다.
+    static JudgmentStatus evaluate(NoticeSnapshot notice, List<Rule> rules, Function<Rule, JudgmentStatus> ruleEvaluator) {
         // 조건 추출이 승인되지 않았거나 규칙이 없으면 판정할 근거가 부족하다.
         if (!"APPROVED".equals(notice.extractStatus()) || rules.isEmpty()) {
             return NEEDS_REVIEW;
@@ -37,8 +44,8 @@ final class BasicJudgment {
         var segments = new HashMap<String, List<JudgmentStatus>>();
         // 조건을 하나씩 평가하고 적용되는 범위에 결과를 넣는다.
         for (Rule rule : rules) {
-            // 이 공고의 규칙 하나를 평가한다. 규칙 코드에 따라 profile 또는 user를 읽는다.
-            JudgmentStatus status = evaluateRule(notice, rule, profile, user);
+            // 15번이면 기본정보에서, 16번이면 기본정보 또는 제출 답변에서 비교할 값을 얻는다.
+            JudgmentStatus status = ruleEvaluator.apply(rule);
             // 계층 코드가 비어 있으면 공통 조건이다.
             if (rule.segment() == null || rule.segment().isBlank()) {
                 common.add(status);
@@ -74,11 +81,9 @@ final class BasicJudgment {
     }
 
     // 규칙 한 건에 맞는 회원 입력을 골라 비교한다.
-    private static JudgmentStatus evaluateRule(NoticeSnapshot notice, Rule rule, UserProfile profile, User user) {
+    static JudgmentStatus evaluateRule(NoticeSnapshot notice, Rule rule, UserProfile profile, User user) {
         // 검증 여부와 값 형식을 확인한다. 순위, 가산, 소득 기준표, 가구원 수별 규칙은 기본 비교 범위 밖이다.
-        if (!rule.verified() || !"VALUE".equals(rule.valueState()) || rule.fieldCode() == null
-                || rule.rank() != null || rule.addonKind() != null || rule.childTier() != null
-                || rule.incomeBasis() != null || rule.householdSize() != null) {
+        if (!isComparable(rule)) {
             return NEEDS_REVIEW;
         }
 
@@ -125,6 +130,13 @@ final class BasicJudgment {
             // 추가 입력이 필요한 규칙과 해석할 수 없는 규칙은 확인 필요로 처리한다.
             default -> NEEDS_REVIEW;
         };
+    }
+
+    // 추가 답변에도 기본 판정과 같은 검증 상태와 단일 기준값 정책을 적용한다.
+    static boolean isComparable(Rule rule) {
+        return rule.verified() && "VALUE".equals(rule.valueState()) && rule.fieldCode() != null
+                && rule.rank() == null && rule.addonKind() == null && rule.childTier() == null
+                && rule.incomeBasis() == null && rule.householdSize() == null;
     }
 
     private static JudgmentStatus compareMarriageDuration(Rule rule, LocalDate noticeDate, User user) {

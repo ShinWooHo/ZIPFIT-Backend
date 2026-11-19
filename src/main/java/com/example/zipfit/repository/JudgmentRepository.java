@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 @RequiredArgsConstructor
@@ -36,6 +37,37 @@ public class JudgmentRepository {
                 WHERE r.notice_id IS NOT NULL
                 ORDER BY r.notice_id, r.rule_id
                 """).query((rs, row) -> new Rule(
+                rs.getLong("notice_id"), rs.getString("segment"), rs.getObject("rank_no", Integer.class),
+                rs.getString("field_code"), rs.getString("input_code"), rs.getObject("household_size", Integer.class),
+                rs.getString("value_state"), rs.getBigDecimal("value_num"), rs.getString("value_text"),
+                rs.getString("income_basis"), rs.getString("addon_kind"), rs.getObject("child_tier", Integer.class),
+                rs.getBoolean("verified_yn")
+        )).list();
+    }
+
+    // 16번은 주소의 공고 번호로 한 건을 찾고, 결과가 없으면 서비스가 404로 처리한다.
+    public Optional<NoticeSnapshot> findNotice(long noticeId) {
+        return jdbc.sql("""
+                SELECT notice_id, title, DATE(notice_date) AS notice_date, extract_status
+                FROM notice
+                WHERE notice_id = :id
+                """).param("id", noticeId).query((rs, row) -> new NoticeSnapshot(
+                rs.getLong("notice_id"), rs.getString("title"),
+                rs.getObject("notice_date", LocalDate.class), rs.getString("extract_status")
+        )).optional();
+    }
+
+    // 16번은 다른 공고의 답변이나 규칙을 섞지 않도록 같은 공고 번호로 범위를 제한한다.
+    public List<Rule> findRules(long noticeId) {
+        return jdbc.sql("""
+                SELECT r.notice_id, r.segment, r.rank_no, r.field_code, f.input_code, r.household_size,
+                       r.value_state, r.value_num, r.value_text, r.income_basis, r.addon_kind,
+                       r.child_tier, r.verified_yn
+                FROM eligibility_rule r
+                LEFT JOIN rule_field f ON f.field_code = r.field_code
+                WHERE r.notice_id = :id
+                ORDER BY r.rule_id
+                """).param("id", noticeId).query((rs, row) -> new Rule(
                 rs.getLong("notice_id"), rs.getString("segment"), rs.getObject("rank_no", Integer.class),
                 rs.getString("field_code"), rs.getString("input_code"), rs.getObject("household_size", Integer.class),
                 rs.getString("value_state"), rs.getBigDecimal("value_num"), rs.getString("value_text"),

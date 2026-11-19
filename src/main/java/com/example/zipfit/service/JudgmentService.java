@@ -1,6 +1,8 @@
 package com.example.zipfit.service;
 
 import com.example.zipfit.domain.UserProfile;
+import com.example.zipfit.dto.judgment.FinalJudgmentResponse;
+import com.example.zipfit.dto.judgment.FinalJudgmentResponse.ReviewReason;
 import com.example.zipfit.dto.judgment.JudgmentSummary;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
@@ -12,9 +14,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
+
+import static com.example.zipfit.constant.JudgmentStatus.*;
 
 @Service
 @RequiredArgsConstructor
@@ -22,6 +28,7 @@ public class JudgmentService {
     private final JudgmentRepository judgmentRepository;
     private final UserProfileRepository profileRepository;
     private final UserRepository userRepository;
+    private final ExtraQuestionService extraQuestionService;
 
     // 기본 정보와 공고 조건을 한 트랜잭션에서 읽고, 매 요청마다 목록을 다시 판정한다.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -52,5 +59,42 @@ public class JudgmentService {
             // 판정 결과를 공고 번호 및 제목과 묶어 GET /judgments 응답에 담는다.
             return new JudgmentSummary(notice.noticeId(), notice.title(), status);
         }).toList();
+    }
+
+    // 공고, 규칙, 입력값을 같은 시점에 읽어 요청마다 단건 판정을 계산한다.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public FinalJudgmentResponse judgeNotice(long userId, long noticeId, Map<String, JsonNode> submittedAnswers) {
+        // 인증 회원과 주소가 가리키는 공고를 조회한다.
+        var user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        var notice = judgmentRepository.findNotice(noticeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTICE_NOT_FOUND));
+
+        // 검증된 개별 질문이 있어도 공고 전체가 미승인이면 판정 진행을 보류한다.
+        if (!"APPROVED".equals(notice.extractStatus())) {
+            return new FinalJudgmentResponse(noticeId, NEEDS_REVIEW, ReviewReason.NOTICE_NOT_APPROVED);
+        }
+
+        // 13번과 같은 질문 정의로 코드 및 값 형식을 검증한 뒤, 같은 공고의 규칙을 가져온다.
+        var questions = extraQuestionService.findByNoticeId(noticeId);
+        var answers = ExtraJudgmentAnswers.validate(questions, submittedAnswers);
+        var rules = judgmentRepository.findRules(noticeId);
+        var profile = profileRepository.findById(userId).orElse(null);
+
+        // 질문과 연결된 규칙은 제출 답변으로, 나머지는 15번의 기본정보 비교로 평가한다.
+        var status = BasicJudgment.evaluate(notice, rules, rule -> answers.hasQuestion(rule)
+                ? answers.evaluate(rule, false)
+                : BasicJudgment.evaluateRule(notice, rule, profile, user));
+        if (status != NEEDS_REVIEW) {
+            return new FinalJudgmentResponse(noticeId, status, null);
+        }
+
+        // 유효한 질문의 미입력 답변만 충족으로 가정해, 추가 답변만으로 진행할 수 있는지 확인한다.
+        var withMissingAnswers = BasicJudgment.evaluate(notice, rules, rule -> answers.hasQuestion(rule)
+                ? answers.evaluate(rule, true)
+                : BasicJudgment.evaluateRule(notice, rule, profile, user));
+        var reason = withMissingAnswers == ELIGIBLE ? ReviewReason.ADDITIONAL_ANSWERS_REQUIRED
+                : ReviewReason.PROFILE_OR_RULES_UNAVAILABLE;
+        return new FinalJudgmentResponse(noticeId, NEEDS_REVIEW, reason);
     }
 }
