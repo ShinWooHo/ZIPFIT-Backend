@@ -123,6 +123,10 @@ public class UserService {
         if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
+    }
 
+    @Transactional
+    public void withdraw(Long userId) {
+        userRepository.deleteById(userId);
     }
 }

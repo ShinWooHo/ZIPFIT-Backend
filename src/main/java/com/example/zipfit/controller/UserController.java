@@ -5,18 +5,16 @@ import com.example.zipfit.constant.SuccessCode;
 import com.example.zipfit.dto.notification.UpdateNotificationSettingRequestDto;
 import com.example.zipfit.dto.user.ProfileDataDto;
 import com.example.zipfit.jwt.JwtPrincipal;
+import com.example.zipfit.jwt.RefreshTokenCookieFactory;
 import com.example.zipfit.service.UserProfileService;
 import com.example.zipfit.service.UserService;
 import com.example.zipfit.util.ResponseUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 회원 전용 API (로그인 필요)
@@ -29,6 +27,7 @@ public class UserController {
 
     private final UserService userService;
     private final UserProfileService userProfileService;
+    private final RefreshTokenCookieFactory refreshTokenCookieFactory;
 
     /**
      * 내 추가 정보 조회 (GET /users/me/profile)
@@ -49,6 +48,20 @@ public class UserController {
     public ResponseEntity<ApiResponse<Void>> saveProfile(@AuthenticationPrincipal JwtPrincipal loginUser, @Valid @RequestBody ProfileDataDto request) {
         userProfileService.saveProfile(loginUser.userId(), request);
         return ResponseUtil.success(SuccessCode.PROFILE_SAVED);
+    }
+
+    /**
+     * 회원 탈퇴 (DELETE /users/me, API 35)
+     * 회원 정보를 바로 지우고, 브라우저의 리프레시 토큰 쿠키도 지움 (로그아웃과 같은 방식)
+     * 성공: 200 + WITHDRAW_SUCCESS
+     */
+    @DeleteMapping("/me")
+    public ResponseEntity<ApiResponse<Void>> withdraw(@AuthenticationPrincipal JwtPrincipal loginUser) {
+        userService.withdraw(loginUser.userId());
+        SuccessCode successCode = SuccessCode.WITHDRAW_SUCCESS;
+        return ResponseEntity.status(successCode.getStatus()).header(HttpHeaders.SET_COOKIE,
+                refreshTokenCookieFactory.delete().toString())
+                .body(ApiResponse.success(successCode, null));
     }
 
     /**
