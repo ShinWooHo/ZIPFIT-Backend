@@ -27,6 +27,7 @@ import com.example.zipfit.repository.SupplyUnitRepository;
 public class NoticeCollectService {
 
     private static final DateTimeFormatter DOT_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
+    private static final String CORRECTION_PREFIX = "[정정공고]";   // 정정공고 제목 앞에 붙는 표시
 
     private final LhApiClient lhApiClient;
     private final NoticeRepository noticeRepository;
@@ -112,6 +113,29 @@ public class NoticeCollectService {
             System.out.println("=====" + page + "페이지 저장 완료=====");
         }
         return saved;
+    }
+
+    /** 정정공고를 원공고와 연결
+     * lh목록이 최신순이라 정정공고가 원공고보다 먼저 저장댐 그래서 바로 연결하는게 아니라 수집 후 따로 돌려서 연결
+     * 제목 앞에 [정정공고]를 뺀 형식으로 찾음. 대신 이런 방식은 정정공고를 두번 낼 시 이전 정정공고로 연결됨.
+     */
+
+    @Transactional
+    public int linkCorrections(){
+        List<Notice> corrections = noticeRepository.findByTitleStartingWith(CORRECTION_PREFIX);
+
+        int linked = 0;
+        for(Notice correction : corrections){
+            String originalTitle = correction.getTitle().substring(CORRECTION_PREFIX.length()).trim();
+            Long originalId = noticeRepository.findFirstByTitleOrderByPostDateDesc(originalTitle)
+                    .map(Notice::getId).orElse(null);
+            correction.markCorrection(originalId);
+            if(originalId != null){
+                linked++;
+            }
+        }
+        System.out.println("===== 정정공고 " + corrections.size() + "건 중 " + linked + "건 원공고 연결 =====");
+        return linked;
     }
 
     // 공고 하나의 공급정보(단지·주택형·세대수)를 저장

@@ -5,6 +5,7 @@ import com.example.zipfit.domain.NoticeFile;
 import org.springframework.data.domain.Pageable; // 조회할 페이지와 행 수를 지정
 import org.springframework.data.domain.Slice; // 현재 목록과 다음 페이지 존재 여부를 조회
 import org.springframework.data.jpa.repository.JpaRepository;
+
 import org.springframework.data.jpa.repository.Query; // 첨부파일에 연결된 공고 정보도 함께 조회
 
 import java.time.LocalDateTime; // 공고 등록 시각의 타입
@@ -14,6 +15,10 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
 
     // 같은 공고에 같은 주소의 파일이 이미 있는지 (중복 저장 방지)
     boolean existsByNoticeAndFileUrl(Notice notice, String fileUrl);
+
+    // 공고 하나에 딸린 첨부파일 전부 (저장된 순서대로)
+    List<NoticeFile> findByNoticeIdOrderByIdAsc(Long noticeId);
+
 
     /**
      * 새 PDF에서 계산한 SHA-256 해시가 이미 저장돼 있는지 확인한다.

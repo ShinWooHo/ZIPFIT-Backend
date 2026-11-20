@@ -5,6 +5,7 @@ import com.example.zipfit.error.GlobalExceptionHandler;
 import com.example.zipfit.repository.InputFieldRepository;
 import com.example.zipfit.repository.NoticeRepository;
 import com.example.zipfit.service.ExtraQuestionService;
+import com.example.zipfit.service.NoticeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,7 +36,7 @@ class NoticeControllerTest {
     void setUp() {
         // 실제 컨트롤러와 서비스, 공통 예외 처리기를 연결해 HTTP 응답을 확인한다.
         var service = new ExtraQuestionService(notices, inputFields, JsonMapper.builder().build());
-        mvc = MockMvcBuilders.standaloneSetup(new NoticeController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new NoticeController(service, mock(NoticeService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

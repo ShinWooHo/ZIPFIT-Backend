@@ -28,7 +28,7 @@ public class SupplyUnit {
     private Notice notice;
 
     //주택형
-    @Column(name = "house_type", length = 50)
+    @Column(name = "house_type", length = 200)
     private String houseType;
 
     //이번 공고에서 공급하는 호수

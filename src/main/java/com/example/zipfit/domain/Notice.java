@@ -168,6 +168,12 @@ public class Notice {
         this.applyEndDate = applyEndDate;
     }
 
+    // 정정공고로 표시하고 원공고 번호를 연결. 원공고를 못 찾았으면 originalNoticeId는 null로 둔다.
+    public void markCorrection(Long originalNoticeId) {
+        this.isCorrection = true;
+        this.originalNoticeId = originalNoticeId;
+    }
+
     // DB에 처음 INSERT되기 직전에 JPA가 자동으로 불러옴.
     @PrePersist
     void onCreate() {

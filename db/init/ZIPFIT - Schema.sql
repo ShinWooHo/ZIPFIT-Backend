@@ -58,7 +58,7 @@ CREATE TABLE supply_unit
 (
     supply_id    BIGINT NOT NULL AUTO_INCREMENT   COMMENT '공급 번호',
     notice_id    BIGINT NULL   COMMENT '공고 번호',
-    house_type   VARCHAR(50) NULL   COMMENT '주택형',
+    house_type   VARCHAR(200) NULL   COMMENT '주택형',
     supply_count INT NULL   COMMENT '공급 호수',
     location     VARCHAR(200) NULL   COMMENT '소재지',
     sbd_lgo_nm   VARCHAR(100) NULL   COMMENT '단지명',
