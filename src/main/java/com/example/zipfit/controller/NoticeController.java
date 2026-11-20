@@ -18,6 +18,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+
 import java.util.List;
 
 /**
@@ -36,8 +40,8 @@ public class NoticeController {
     public ResponseEntity<ApiResponse<NoticePageResponseDto>> getNoticeList(
             @RequestParam(name = "supplyType", required = false) String supplyType,
             @RequestParam(name = "region", required = false) String region,
-            @RequestParam(name = "page", defaultValue = "1") int page,
-            @RequestParam(name = "size", defaultValue = "20") int size
+            @RequestParam(name = "page", defaultValue = "1") @Min(1) int page,
+            @RequestParam(name = "size", defaultValue = "20") @Min(1) @Max(50) int size
     ) {
         return ResponseUtil.success(
                 SuccessCode.NOTICE_LIST_FETCHED,
@@ -48,7 +52,8 @@ public class NoticeController {
     // #8 공고 상세. 공급정보·첨부·정정공고 번호 포함
     @GetMapping("/{noticeId}")
     public ResponseEntity<ApiResponse<NoticeDetailResponseDto>> getNoticeDetail(
-            @PathVariable("noticeId") Long noticeId
+            @PathVariable("noticeId")
+            @Positive Long noticeId
     ) {
         return ResponseUtil.success(
                 SuccessCode.NOTICE_DETAIL_FETCHED,

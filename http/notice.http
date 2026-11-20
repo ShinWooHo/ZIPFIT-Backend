@@ -45,3 +45,24 @@ Authorization: Bearer {{token}}
 ### #8 없는 공고 → 404 NOTICE_NOT_FOUND
 GET http://localhost:8080/notices/999999
 Authorization: Bearer {{token}}
+
+### 잘못된 값 → 전부 400 INVALID_INPUT이어야 정상
+### noticeId가 문자
+GET http://localhost:8080/notices/abc
+Authorization: Bearer {{token}}
+
+### noticeId가 0
+GET http://localhost:8080/notices/0
+Authorization: Bearer {{token}}
+
+### size가 0
+GET http://localhost:8080/notices?size=0
+Authorization: Bearer {{token}}
+
+### size가 상한(50) 초과
+GET http://localhost:8080/notices?size=51
+Authorization: Bearer {{token}}
+
+### page가 문자
+GET http://localhost:8080/notices?page=abc
+Authorization: Bearer {{token}}
