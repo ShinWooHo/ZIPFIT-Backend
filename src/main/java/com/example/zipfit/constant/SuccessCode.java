@@ -37,6 +37,10 @@ public enum SuccessCode {
     // 입력 항목
     BASIC_INPUT_FIELDS_FETCHED(HttpStatus.OK, "기본 입력 항목을 조회했습니다."),
     EXTRA_QUESTIONS_FETCHED(HttpStatus.OK, "공고별 추가 질문을 조회했습니다."),
+    // 전체 공고 판정 목록이 비어 있어도 조회가 성공하면 HTTP 200을 반환한다.
+    JUDGMENTS_FETCHED(HttpStatus.OK, "전체 공고 판정 결과를 조회했습니다."),
+    // 실제 신청 자격은 공통 응답의 data.status에 담는다.
+    FINAL_JUDGMENT_EVALUATED(HttpStatus.OK, "공고별 최종 판정 결과를 조회했습니다."),
 
     // 알림 설정
     NOTIFICATION_SETTING_FETCHED(HttpStatus.OK, "알림 설정을 조회했습니다."),

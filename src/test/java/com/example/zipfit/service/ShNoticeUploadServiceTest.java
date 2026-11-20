@@ -1,5 +1,6 @@
 package com.example.zipfit.service;
 
+import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.Notice;
 import com.example.zipfit.domain.NoticeFile;
 import com.example.zipfit.error.ErrorCode;
@@ -78,7 +79,7 @@ class ShNoticeUploadServiceTest {
         assertThat(noticeId).isEqualTo(42L);
         assertThat(notice.getValue().getSource()).isEqualTo("SH");
         assertThat(notice.getValue().getDetailUrl()).isEqualTo(DETAIL_URL);
-        assertThat(notice.getValue().getExtractStatus()).isEqualTo("PENDING");
+        assertThat(notice.getValue().getExtractStatus()).isEqualTo(NoticeExtractStatus.PENDING);
         assertThat(file.getValue().getNotice()).isSameAs(notice.getValue());
         assertThat(file.getValue().getFileName()).isEqualTo("공고문.pdf");
         assertThat(file.getValue().getShPdfSha256()).isEqualTo(sha256(PDF_BYTES));
