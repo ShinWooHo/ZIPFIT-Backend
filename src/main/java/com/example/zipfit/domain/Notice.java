@@ -1,10 +1,13 @@
 package com.example.zipfit.domain;
 
+import com.example.zipfit.constant.NoticeExtractStatus;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -105,9 +108,11 @@ public class Notice {
     @Column(name = "first_seen_at")
     private LocalDateTime firstSeenAt;
 
-    // 자격 추출 진행 상태. 처음엔 "PENDING"(아직 안 함).
+    // 추출 상태의 enum 이름을 기존 VARCHAR 컬럼에 저장한다.
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "extract_status", length = 30)
-    private String extractStatus;
+    private NoticeExtractStatus extractStatus;
 
     // 마지막으로 바뀐 시각
     @Column(name = "updated_at")
@@ -144,7 +149,7 @@ public class Notice {
         this.closeDate = closeDate;
         this.status = status;
         this.detailUrl = detailUrl;
-        this.extractStatus = "PENDING";
+        this.extractStatus = NoticeExtractStatus.PENDING;
     }
 
     /**
