@@ -76,10 +76,10 @@ public class LhApiClient {
     }
 
     // LH 호출: 통신 실패 시 쉬었다가 최대 3번까지 다시 시도
-    private String getWithRetry(String uri, Object... args) {
+    private <T> T getWithRetry(Class <T> type, String uri, Object... args) {// type 추가(응답을 븓을 형태)
         for (int attempt = 1; attempt <= 3; attempt++) {                       // 1~3번째 시도
             try {
-                return restClient.get().uri(uri, args).retrieve().body(String.class);  // 성공하면 바로 응답 반환
+                return restClient.get().uri(uri, args).retrieve().body(type);  // 성공하면 바로 응답 반환
             } catch (ResourceAccessException e) {                              // 연결 끊김·타임아웃이면 여기로
                 String reason = e.getMostSpecificCause().getClass().getSimpleName();   // 에러 종류 이름만 (키 노출 방지)
                 System.out.println("=====LH 호출 실패 " + attempt + "번째: " + reason + "=====");
@@ -97,6 +97,11 @@ public class LhApiClient {
         throw new IllegalStateException("여기는 오지 않음");                      // 문법상 필요한 마무리 줄
     }
 
+    //첨부파일 원본 바이트 받기(api #4)
+    public byte[]downloadFile(String fileurl){
+        return getWithRetry(byte[].class, fileurl);
+    }
+
     /**
      공고 목록 조회 (API #1에서 씀)
      지금은 응답 모양을 보려고 String 그대로 돌려줌.
@@ -107,7 +112,7 @@ public class LhApiClient {
      */
 
     public String fetchNoticeList(String startDate, String endDate, String uppAisTpCd, int page) {   // page: 몇페이지인지
-        return getWithRetry(baseUrl + "/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"      // 재시도 붙은 호출로 목록 요청
+        return getWithRetry(String.class,baseUrl + "/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"      // 재시도 붙은 호출로 목록 요청
                         + "?serviceKey={key}&PG_SZ=10&PAGE={page}"                  // 키, 한 페이지 10개, 페이지 번호
                         + "&PAN_ST_DT={st}&PAN_ED_DT={ed}&UPP_AIS_TP_CD={tp}",     // 시작일, 마감일, 공고유형
                 apiKey, page, startDate, endDate, uppAisTpCd);                     // 빈칸에 순서대로 들어갈 값
@@ -122,7 +127,7 @@ public class LhApiClient {
      */
     public String fetchNoticeDetail(String panId, String splInfTpCd, String ccrCnntSysDsCd, // 공고 상세정보
                                     String uppAisTpCd, String aisTpCd) {
-        return getWithRetry(baseUrl + "/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1"    // 상세 API 주소
+        return getWithRetry(String.class,baseUrl + "/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1"    // 상세 API 주소
                         + "?serviceKey={key}&PAN_ID={pan}"                                 // 키, 공고 번호
                         + "&SPL_INF_TP_CD={spl}&CCR_CNNT_SYS_DS_CD={ccr}"                  // 공급정보·연계시스템 코드
                         + "&UPP_AIS_TP_CD={upp}&AIS_TP_CD={ais}",                          // 공고유형·세부유형 코드
@@ -135,7 +140,7 @@ public class LhApiClient {
      */
     public String fetchSupplyInfo(String panId, String splInfTpCd, String ccrCnntSysDsCd,
                                   String uppAisTpCd, String aisTpCd) {
-        return getWithRetry(baseUrl + "/lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1"   // 공급정보 API 주소
+        return getWithRetry(String.class,baseUrl + "/lhLeaseNoticeSplInfo1/getLeaseNoticeSplInfo1"   // 공급정보 API 주소
                         + "?serviceKey={key}&PAN_ID={pan}"
                         + "&SPL_INF_TP_CD={spl}&CCR_CNNT_SYS_DS_CD={ccr}"
                         + "&UPP_AIS_TP_CD={upp}&AIS_TP_CD={ais}",

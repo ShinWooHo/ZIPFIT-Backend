@@ -59,11 +59,17 @@ public class NoticeFile {
         this.fileName = fileName;
         this.fileUrl = fileUrl;
     }
+
     // 위 생성자 코드 쓰이는곳은 없어보이는데 일단 그냥 냅둠 ( 병욱이가 만든  private NoticeFile 생성자 확인 필요)
     public static NoticeFile forShUpload(Notice notice, String fileName, String serverPath, String sha256) { // SH 업로드용 첨부파일 정보를 생성
         NoticeFile noticeFile = new NoticeFile(notice, "PDF", fileName, null); // 직접 올린 PDF이므로 외부 파일 다운로드 주소는 비워 둠
         noticeFile.serverPath = serverPath; // 서버에 실제로 저장한 PDF 경로를 기록
         noticeFile.shPdfSha256 = sha256; // 동일한 PDF가 동시에 등록돼도 DB에서 중복을 막음
         return noticeFile; // Repository가 저장할 첨부파일 객체를 반환
+    }
+
+    public void markDownloaded(String serverPath, LocalDate deleteAfter) { // 서버에 받아둔 경로와 삭제 예정일을 기록
+        this.serverPath = serverPath;
+        this.deleteAfter = deleteAfter;
     }
 }
