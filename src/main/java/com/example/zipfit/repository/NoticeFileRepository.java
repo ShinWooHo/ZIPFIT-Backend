@@ -5,7 +5,7 @@ import com.example.zipfit.domain.NoticeFile;
 import org.springframework.data.domain.Pageable; // 조회할 페이지와 행 수를 지정
 import org.springframework.data.domain.Slice; // 현재 목록과 다음 페이지 존재 여부를 조회
 import org.springframework.data.jpa.repository.JpaRepository;
-
+import org.springframework.data.repository.query.Param; // 쿼리의 :이름 자리에 인자를 연결
 import org.springframework.data.jpa.repository.Query; // 첨부파일에 연결된 공고 정보도 함께 조회
 
 import java.time.LocalDateTime; // 공고 등록 시각의 타입
@@ -19,6 +19,18 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
     // 공고 하나에 딸린 첨부파일 전부 (저장된 순서대로)
     List<NoticeFile> findByNoticeIdOrderByIdAsc(Long noticeId);
 
+    // 아직 안 받은 lh 주택 공고 pdf를 afterId 다음부터 오래된순으로 (접수마감 제외, 개수는 pageable로)
+    @Query("""
+            select f from NoticeFile f join f.notice n
+            where n.source = 'LH' and n.status <> '접수마감'
+              and n.uppAisTpCd in :types and f.fileRole in :fileRoles
+              and f.serverPath is null and f.id > :afterId
+            order by f.id asc
+            """)
+    List<NoticeFile> findLhPdfsToDownload(@Param("types") List<String> types,
+                                          @Param("fileRoles") List<String> fileRoles,
+                                          @Param("afterId") Long afterId,
+                                          Pageable pageable);
 
     /**
      * 새 PDF에서 계산한 SHA-256 해시가 이미 저장돼 있는지 확인한다.
