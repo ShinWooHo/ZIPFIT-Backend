@@ -30,3 +30,14 @@
 
 숫자는 `value_num`에 저장하며 상한과 하한을 포함해 비교합니다. 선택 코드는 `value_text`에 저장합니다.
 순위·가산·가구원 수별 조건·소득 기준표 참조는 이 기본 판정의 비교 범위 밖입니다.
+
+## 17번 공고별 판정 근거 설명
+
+로그인 후 `POST /notices/{noticeId}/judgment/explanation`을 호출합니다.
+본문에는 16번에 보낸 것과 같은 `answers` 객체를 넣습니다. 추가 답변 없이 설명을 요청할 때는 `{"answers": {}}`를 보냅니다.
+
+서버는 현재 회원 기본정보와 공고 조건을 16번과 같은 규칙 엔진으로 평가합니다. Claude에는 공고 기준과 조건별 평가 결과를 전달해 한국어 설명을 생성합니다.
+공통 응답의 `data`에 `noticeId`, `status`, `reviewReason`, `explanation`이 들어갑니다. 화면에는 응답의 `status`와 `explanation`을 함께 표시합니다.
+
+서버 환경 변수 `ANTHROPIC_API_KEY`와 `ANTHROPIC_JUDGMENT_MODEL`에 Claude API 키와 사용할 Haiku 모델 ID를 설정합니다.
+설정이 없거나 설명 생성 요청에 실패하면 HTTP 503과 `JUDGMENT_EXPLANATION_UNAVAILABLE`을 반환합니다.

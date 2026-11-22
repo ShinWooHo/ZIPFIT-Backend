@@ -79,6 +79,18 @@ public class JudgmentService {
         return new JudgmentEvidence(judgment, List.copyOf(conditions));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ChatbotEvidence collectChatbotEvidence(long userId, long noticeId, Map<String, JsonNode> submittedAnswers) {
+        // 17번과 같은 규칙 엔진 결과를 사용하고 미승인 공고의 조건은 모델에 제공하지 않는다.
+        var evidence = collectEvidence(userId, noticeId, submittedAnswers);
+        if (evidence.judgment().reviewReason() == ReviewReason.NOTICE_NOT_APPROVED) {
+            return new ChatbotEvidence(evidence, List.of());
+        }
+        // 입력이 부족해 판정할 수 없는 경우에도 검수된 공고 조건 자체는 설명할 수 있다.
+        var verifiedRules = judgmentRepository.findRules(noticeId).stream().filter(Rule::verified).toList();
+        return new ChatbotEvidence(evidence, verifiedRules);
+    }
+
     private FinalJudgmentResponse evaluateNotice(long userId, long noticeId,
             Map<String, JsonNode> submittedAnswers, List<ConditionEvidence> conditions) {
         // 인증 회원과 주소가 가리키는 공고를 조회한다.
@@ -129,6 +141,8 @@ public class JudgmentService {
     }
 
     public record JudgmentEvidence(FinalJudgmentResponse judgment, List<ConditionEvidence> conditions) {}
+
+    public record ChatbotEvidence(JudgmentEvidence evaluation, List<Rule> verifiedRules) {}
 
     public record ConditionEvidence(String segment, String fieldCode, JudgmentStatus status,
             boolean missingAnswer, String questionLabel, String unit, BigDecimal expectedNumber, String expectedText) {}
