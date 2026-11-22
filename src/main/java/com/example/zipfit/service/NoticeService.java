@@ -34,7 +34,7 @@ public class NoticeService {
     public NoticePageResponseDto getNoticeList(String supplyType, String region, int page, int size) {
         // 음수 페이지나 너무 큰 size가 들어와도 안전한 범위로 맞춘다.
         int safePage = Math.max(page - 1, 0);
-        int safeSize = Math.min(Math.max(size, 0), MAX_PAGE_SIZE);
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
 
         // 게시일이 같으면 공고 번호로 한 번 더 정렬해 페이지끼리 순서가 섞이지 않게 한다.
         Sort sort = Sort.by(Sort.Direction.DESC, "postDate")

@@ -14,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException; // 서버가 폼을 읽는 중 업로드 한도를 넘으면 발생
 
 import java.util.ArrayList;
@@ -119,6 +120,19 @@ public class GlobalExceptionHandler {
                 errors.add(new FieldErrorDetail(field, error.getDefaultMessage()));
             }
         }
+
+        return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode, errors));
+    }
+
+    /**
+     * 주소 값의 형식이 틀렸을 때 처리
+     * 예: /notices/abc, /notices?page=abc -> 400 + errors
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        ErrorCode errorCode = ErrorCode.INVALID_INPUT;
+
+        List<FieldErrorDetail> errors = List.of(new FieldErrorDetail(e.getName(), "형식이 올바르지 않습니다."));
 
         return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode, errors));
     }
