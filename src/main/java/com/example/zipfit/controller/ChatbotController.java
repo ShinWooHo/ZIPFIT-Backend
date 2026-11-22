@@ -24,6 +24,7 @@ public class ChatbotController {
     @PostMapping("/chatbot/messages")
     public ResponseEntity<ApiResponse<ChatbotResponse>> sendMessage(
             @AuthenticationPrincipal JwtPrincipal principal, @Valid @RequestBody ChatbotRequest request) {
+        // @Valid가 질문 본문과 번호를 검사하고, 서비스가 답변 생성과 대화 저장을 마친 뒤 응답한다.
         return ResponseUtil.success(SuccessCode.CHATBOT_ANSWERED,
                 chatbotService.sendMessage(principal.userId(), request));
     }

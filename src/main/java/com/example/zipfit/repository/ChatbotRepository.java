@@ -29,7 +29,8 @@ public class ChatbotRepository {
     }
 
     public List<Message> findRecentMessages(long sessionId) {
-        // 최근 12개를 가져와 모델이 읽는 순서인 오래된 순으로 되돌린다.
+        // Claude에 전달할 최근 12개를 고른 뒤 시간순으로 되돌린다.
+        // 각 본문은 전달할 때만 2,000자로 줄이고 DB에 저장된 메시지는 그대로 둔다.
         return jdbc.sql("""
                 SELECT role, LEFT(content, 2000) AS content FROM chat_message
                 WHERE session_id = :sessionId AND role IN ('user', 'assistant') AND content IS NOT NULL
@@ -44,6 +45,7 @@ public class ChatbotRepository {
     public long saveTurn(long userId, Session session, Long noticeId, String question, ClaudeAnswer answer) {
         long sessionId;
         if (session == null) {
+            // 새 대화의 PK를 DB에서 받은 뒤 질문과 답변의 session_id로 사용한다.
             var keys = new GeneratedKeyHolder();
             jdbc.sql("""
                     INSERT INTO chat_session (user_id, conversation_type, notice_id, created_at)
@@ -52,7 +54,8 @@ public class ChatbotRepository {
                     .param("noticeId", noticeId, Types.BIGINT).update(keys, "session_id");
             sessionId = Objects.requireNonNull(keys.getKey()).longValue();
         } else {
-            // 기존 대화에서는 사용자 소유권을 다시 확인하고 질문·답변 저장 동안 잠근다.
+            // Claude 호출 도중 대화가 삭제됐을 수 있으므로 소유권을 재확인한다.
+            // FOR UPDATE는 같은 대화에 저장하는 동안 다른 저장·삭제 트랜잭션과 순서를 맞춘다.
             sessionId = jdbc.sql("""
                     SELECT session_id FROM chat_session
                     WHERE session_id = :sessionId AND user_id = :userId FOR UPDATE

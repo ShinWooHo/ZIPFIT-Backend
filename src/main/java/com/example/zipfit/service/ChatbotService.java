@@ -35,9 +35,11 @@ public class ChatbotService {
         // 후속 질문은 사용자 소유 대화만 열고, 처음 연결한 공고의 범위를 유지한다.
         var session = request.sessionId() == null ? null : chatbotRepository.findSession(userId, request.sessionId());
         Long noticeId = session == null ? request.noticeId() : session.noticeId();
+        // 기존 대화의 공고를 바꾸려면 별도의 새 대화를 시작해야 한다.
         if (request.noticeId() != null && !Objects.equals(request.noticeId(), noticeId)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
+        // answers는 현재 요청의 판정 근거를 계산하는 데만 쓰고 대화 기록에는 질문 본문을 저장한다.
         Map<String, JsonNode> answers = request.answers() == null ? Map.of() : request.answers();
         String message = request.message().strip();
         Map<String, Object> context = new LinkedHashMap<>();
@@ -58,7 +60,7 @@ public class ChatbotService {
             context.put("verifiedRules", evidence.verifiedRules());
         }
         if (session != null) {
-            // 이전 대화 중 최근 메시지만 모델에 전달한다.
+            // 최근 대화는 후속 질문의 맥락으로 전달하고, 현재 판정 근거는 이번 요청에서 새로 계산한다.
             context.put("history", chatbotRepository.findRecentMessages(session.id()));
         }
 
@@ -72,7 +74,7 @@ public class ChatbotService {
             userRepository.recordChatConsent(userId);
         }
 
-        // 외부 호출과 대화 저장을 별개로 처리해 DB 잠금을 유지한 채 Claude를 기다리지 않는다.
+        // Claude가 응답한 뒤에만 질문·답변을 저장한다. 외부 응답을 기다리는 동안 대화 행을 잠그지 않는다.
         var answer = claude.answer(context);
         long sessionId = chatbotRepository.saveTurn(userId, session, noticeId, message, answer);
         return new ChatbotResponse(sessionId, answer.text(), INPUT_GUIDE_LINKS);

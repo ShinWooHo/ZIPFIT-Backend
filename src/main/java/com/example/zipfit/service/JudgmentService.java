@@ -71,6 +71,7 @@ public class JudgmentService {
         return evaluateNotice(userId, noticeId, submittedAnswers, null);
     }
 
+    // 최종 상태와 설명 근거가 같은 시점의 회원 정보·공고 조건을 사용하도록 함께 조회한다.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public JudgmentEvidence collectEvidence(long userId, long noticeId, Map<String, JsonNode> submittedAnswers) {
         // 17번은 16번과 같은 판정을 수행하면서 공고 조건별 평가 결과도 모은다.
@@ -86,7 +87,8 @@ public class JudgmentService {
         if (evidence.judgment().reviewReason() == ReviewReason.NOTICE_NOT_APPROVED) {
             return new ChatbotEvidence(evidence, List.of());
         }
-        // 입력이 부족해 판정할 수 없는 경우에도 검수된 공고 조건 자체는 설명할 수 있다.
+        // conditions는 회원 입력과 조건을 비교한 결과이고 verifiedRules는 공고의 기준이다.
+        // 입력이 부족해 판정을 확정할 수 없어도 검수된 기준 자체는 챗봇에서 설명할 수 있다.
         var verifiedRules = judgmentRepository.findRules(noticeId).stream().filter(Rule::verified).toList();
         return new ChatbotEvidence(evidence, verifiedRules);
     }
@@ -119,7 +121,8 @@ public class JudgmentService {
                 var question = extra ? answers.questions().get(rule.inputCode()) : null;
                 // 미입력 답변만 충족으로 가정했을 때 결과가 바뀌는 조건을 추가 답변 대상으로 표시한다.
                 boolean missingAnswer = extra && result == NEEDS_REVIEW && answers.evaluate(rule, true) == ELIGIBLE;
-                // 비교를 확정했거나 답변만 필요한 조건의 기준값을 설명에 사용한다.
+                // 비교 결과가 확정됐거나 답변만 빠진 조건이라면 공고의 기준값을 설명에 쓸 수 있다.
+                // 그 밖의 확인 필요 조건은 기준을 추정하지 않도록 기준값을 비워 둔다.
                 boolean hasConfirmedCriterion = result != NEEDS_REVIEW || missingAnswer;
                 conditions.add(new ConditionEvidence(rule.segment(), rule.fieldCode(), result, missingAnswer,
                         question == null ? null : question.label(), question == null ? null : question.unit(),
@@ -131,7 +134,8 @@ public class JudgmentService {
             return new FinalJudgmentResponse(noticeId, status, null);
         }
 
-        // 유효한 질문의 미입력 답변만 충족으로 가정해, 추가 답변만으로 진행할 수 있는지 확인한다.
+        // 미입력 추가 답변이 모두 조건을 충족한다고 가정한 결과로 확인 필요 사유를 구분한다.
+        // 이 가정은 사유를 고를 때만 쓰고, 앞에서 계산한 실제 판정 상태는 그대로 반환한다.
         var withMissingAnswers = BasicJudgment.evaluate(notice, rules, rule -> answers.hasQuestion(rule)
                 ? answers.evaluate(rule, true)
                 : BasicJudgment.evaluateRule(notice, rule, profile, user));

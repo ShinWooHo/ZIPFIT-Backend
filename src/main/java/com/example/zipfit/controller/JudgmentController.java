@@ -54,7 +54,7 @@ public class JudgmentController {
                 judgmentService.judgeNotice(principal.userId(), id, request.answers()));
     }
 
-    // 17번(판정설명)은 16번과 같은 답변 형식을 받아 판정 근거를 설명한다.
+    // 17번은 16번과 같은 answers를 받아 해당 공고의 최종 판정과 조건별 비교 근거를 다시 계산한다.
     @PostMapping("/notices/{noticeId}/judgment/explanation")
     public ResponseEntity<ApiResponse<JudgmentExplanationResponse>> explain(
             @AuthenticationPrincipal JwtPrincipal principal,
@@ -62,9 +62,10 @@ public class JudgmentController {
             @RequestBody FinalJudgmentRequest request
     ) {
         long id = validateRequest(noticeId, request);
+        // 판정에 사용할 회원은 JWT에서 확인한다. 요청에는 공고별 추가 답변만 담는다.
         var evidence = judgmentService.collectEvidence(principal.userId(), id, request.answers());
         var judgment = evidence.judgment();
-        // DB 조회 트랜잭션이 끝난 뒤 Claude를 호출한다. 응답의 판정 상태는 규칙 엔진 결과를 사용한다.
+        // 조회 트랜잭션이 끝난 뒤 Claude로 설명 문장만 생성한다. 상태와 확인 필요 사유는 규칙 엔진 결과다.
         return ResponseUtil.success(SuccessCode.JUDGMENT_EXPLAINED,
                 new JudgmentExplanationResponse(id, judgment.status(), judgment.reviewReason(), claude.explain(evidence)));
     }
