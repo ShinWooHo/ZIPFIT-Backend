@@ -55,6 +55,13 @@ class JudgmentServiceTest {
         // 답변이 없으면 추가 질문이 필요하고, 기준과 같으면 충족하며, 기준 아래면 불충족이다.
         assertThat(service.judgeNotice(7L, 1L, Map.of()).reviewReason())
                 .isEqualTo(ReviewReason.ADDITIONAL_ANSWERS_REQUIRED);
+        var missingEvidence = service.collectEvidence(7L, 1L, Map.of());
+        assertThat(missingEvidence.judgment()).isEqualTo(service.judgeNotice(7L, 1L, Map.of()));
+        assertThat(missingEvidence.conditions()).anySatisfy(condition -> {
+            assertThat(condition.fieldCode()).isEqualTo("PAYMENT_COUNT_MIN");
+            assertThat(condition.status()).isEqualTo(NEEDS_REVIEW);
+            assertThat(condition.missingAnswer()).isTrue();
+        });
         var json = JsonMapper.builder().build();
         var sixPayments = Map.of("PAYMENT_COUNT", json.readTree("6"));
         assertThat(service.judgeNotice(7L, 1L, sixPayments).status()).isEqualTo(ELIGIBLE);

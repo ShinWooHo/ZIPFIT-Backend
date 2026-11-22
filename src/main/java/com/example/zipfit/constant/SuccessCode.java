@@ -41,6 +41,7 @@ public enum SuccessCode {
     JUDGMENTS_FETCHED(HttpStatus.OK, "전체 공고 판정 결과를 조회했습니다."),
     // 실제 신청 자격은 공통 응답의 data.status에 담는다.
     FINAL_JUDGMENT_EVALUATED(HttpStatus.OK, "공고별 최종 판정 결과를 조회했습니다."),
+    JUDGMENT_EXPLAINED(HttpStatus.OK, "공고별 판정 근거를 설명했습니다."),
 
     // 알림 설정
     NOTIFICATION_SETTING_FETCHED(HttpStatus.OK, "알림 설정을 조회했습니다."),

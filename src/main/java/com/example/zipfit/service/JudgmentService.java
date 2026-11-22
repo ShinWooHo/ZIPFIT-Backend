@@ -1,6 +1,7 @@
 package com.example.zipfit.service;
 
 import com.example.zipfit.constant.NoticeExtractStatus;
+import com.example.zipfit.constant.JudgmentStatus;
 import com.example.zipfit.domain.UserProfile;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse.ReviewReason;
@@ -17,6 +18,8 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -65,6 +68,19 @@ public class JudgmentService {
     // 공고, 규칙, 입력값을 같은 시점에 읽어 요청마다 단건 판정을 계산한다.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public FinalJudgmentResponse judgeNotice(long userId, long noticeId, Map<String, JsonNode> submittedAnswers) {
+        return evaluateNotice(userId, noticeId, submittedAnswers, null);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public JudgmentEvidence collectEvidence(long userId, long noticeId, Map<String, JsonNode> submittedAnswers) {
+        // 17번은 16번과 같은 판정을 수행하면서 공고 조건별 평가 결과도 모은다.
+        var conditions = new ArrayList<ConditionEvidence>();
+        var judgment = evaluateNotice(userId, noticeId, submittedAnswers, conditions);
+        return new JudgmentEvidence(judgment, List.copyOf(conditions));
+    }
+
+    private FinalJudgmentResponse evaluateNotice(long userId, long noticeId,
+            Map<String, JsonNode> submittedAnswers, List<ConditionEvidence> conditions) {
         // 인증 회원과 주소가 가리키는 공고를 조회한다.
         var user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
@@ -83,9 +99,22 @@ public class JudgmentService {
         var profile = profileRepository.findById(userId).orElse(null);
 
         // 질문과 연결된 규칙은 제출 답변으로, 나머지는 15번의 기본정보 비교로 평가한다.
-        var status = BasicJudgment.evaluate(notice, rules, rule -> answers.hasQuestion(rule)
-                ? answers.evaluate(rule, false)
-                : BasicJudgment.evaluateRule(notice, rule, profile, user));
+        var status = BasicJudgment.evaluate(notice, rules, rule -> {
+            boolean extra = answers.hasQuestion(rule);
+            var result = extra ? answers.evaluate(rule, false)
+                    : BasicJudgment.evaluateRule(notice, rule, profile, user);
+            if (conditions != null) {
+                var question = extra ? answers.questions().get(rule.inputCode()) : null;
+                // 미입력 답변만 충족으로 가정했을 때 결과가 바뀌는 조건을 추가 답변 대상으로 표시한다.
+                boolean missingAnswer = extra && result == NEEDS_REVIEW && answers.evaluate(rule, true) == ELIGIBLE;
+                // 비교를 확정했거나 답변만 필요한 조건의 기준값을 설명에 사용한다.
+                boolean hasConfirmedCriterion = result != NEEDS_REVIEW || missingAnswer;
+                conditions.add(new ConditionEvidence(rule.segment(), rule.fieldCode(), result, missingAnswer,
+                        question == null ? null : question.label(), question == null ? null : question.unit(),
+                        hasConfirmedCriterion ? rule.amount() : null, hasConfirmedCriterion ? rule.text() : null));
+            }
+            return result;
+        });
         if (status != NEEDS_REVIEW) {
             return new FinalJudgmentResponse(noticeId, status, null);
         }
@@ -98,4 +127,9 @@ public class JudgmentService {
                 : ReviewReason.PROFILE_OR_RULES_UNAVAILABLE;
         return new FinalJudgmentResponse(noticeId, NEEDS_REVIEW, reason);
     }
+
+    public record JudgmentEvidence(FinalJudgmentResponse judgment, List<ConditionEvidence> conditions) {}
+
+    public record ConditionEvidence(String segment, String fieldCode, JudgmentStatus status,
+            boolean missingAnswer, String questionLabel, String unit, BigDecimal expectedNumber, String expectedText) {}
 }
