@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class ClaudeJudgmentClient {
+public class ClaudeApiClient {
     // 모델에 판정 상태의 의미와 근거를 해석하는 범위를 전달한다.
     private static final String SYSTEM_PROMPT = """
             ZIPFIT 규칙 엔진이 계산한 주택 공고 신청 자격 판정의 이유를 한국어로 짧고 쉽게 설명하세요.
@@ -36,9 +36,9 @@ public class ClaudeJudgmentClient {
     private final String apiKey;
     private final String model;
 
-    public ClaudeJudgmentClient(JsonMapper jsonMapper,
+    public ClaudeApiClient(JsonMapper jsonMapper,
             @Value("${ANTHROPIC_API_KEY:}") String apiKey,
-            @Value("${ANTHROPIC_JUDGMENT_MODEL:}") String model) {
+            @Value("${ANTHROPIC_EXPLANATION_MODEL:}") String model) {
         this.jsonMapper = jsonMapper;
         this.apiKey = apiKey;
         this.model = model;
@@ -67,7 +67,7 @@ public class ClaudeJudgmentClient {
                     .header("x-api-key", apiKey)
                     .header("anthropic-version", "2023-06-01")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("model", model, "max_tokens", 600, "system", SYSTEM_PROMPT,
+                    .body(Map.of("model", model, "max_tokens", 2000, "system", SYSTEM_PROMPT,
                             "messages", List.of(Map.of("role", "user", "content", input))))
                     .retrieve().body(JsonNode.class);
         } catch (RestClientException e) {
