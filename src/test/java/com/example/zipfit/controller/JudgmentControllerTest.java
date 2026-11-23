@@ -1,5 +1,6 @@
 package com.example.zipfit.controller;
 
+import com.example.zipfit.client.ClaudeApiClient;
 import com.example.zipfit.constant.Role;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse;
 import com.example.zipfit.error.GlobalExceptionHandler;
@@ -27,7 +28,7 @@ class JudgmentControllerTest {
     void submitsAnswersForOneNotice() throws Exception {
         // 인증 필터가 넣는 회원 정보를 준비하고, 컨트롤러에서 실제 JSON 요청을 읽도록 연결한다.
         var service = mock(JudgmentService.class);
-        var mvc = MockMvcBuilders.standaloneSetup(new JudgmentController(service))
+        var mvc = MockMvcBuilders.standaloneSetup(new JudgmentController(service, mock(ClaudeApiClient.class)))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

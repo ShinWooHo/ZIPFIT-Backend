@@ -24,6 +24,10 @@ public enum ErrorCode {
     UPLOAD_TOO_LARGE(HttpStatus.valueOf(413), "업로드 용량 제한을 초과했습니다."), // 파일이나 요청 전체가 서버 설정의 업로드 한도를 넘었을 때 사용
     NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "공고를 찾을 수 없습니다."),
     EXTRA_QUESTIONS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "공고별 추가 질문을 불러올 수 없습니다."),
+    JUDGMENT_EXPLANATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "판정 설명을 생성할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+    CHATBOT_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "챗봇 답변을 생성할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+    CHAT_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "챗봇 대화를 찾을 수 없습니다."),
+    CHAT_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "챗봇 이용에 동의해 주세요."),
 
     // 공통 (모든 기능에서 사용)
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "입력값을 확인해 주세요."),
