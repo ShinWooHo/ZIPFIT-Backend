@@ -1,5 +1,6 @@
 package com.example.zipfit.repository;
 
+import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.Notice;
 import com.example.zipfit.domain.NoticeFile;
 import org.springframework.data.domain.Pageable; // 조회할 페이지와 행 수를 지정
@@ -54,16 +55,18 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
     List<String> findLegacyShPdfPaths();
 
     /**
-     * 관리자 화면의 등록 목록에 표시할 공고 정보와 PDF 파일명을 한 번에 조회한다.
+     * 관리자 화면의 등록 목록에 표시할 공고 정보, 추출 상태, PDF 파일명을 한 번에 조회한다.
      * JPQL의 f는 NoticeFile 엔티티, n은 첨부파일에 연결된 Notice 엔티티를 가리킨다.
      * 저장 경로가 기록된 SH PDF만 고르고, 등록 번호가 큰 공고부터 표시한다.
      * 공고 번호가 같은 행은 파일 번호가 큰 순서로 정렬한다.
+     * 상태가 비어 있는 기존 공고는 목록에서 추출 대기(PENDING)로 표시한다.
      * SELECT 별칭은 RegisteredShNotice의 getter 이름과 연결되며 서버 저장 경로는 응답에 포함하지 않는다.
      * Pageable은 요청한 페이지와 크기를 지정한다. Slice는 전체 건수를 계산하지 않고 다음 페이지 존재 여부를 알려 준다.
      */
     @Query("""
             select n.id as noticeId, n.title as title, n.detailUrl as detailUrl,
-                   n.firstSeenAt as registeredAt, f.fileName as fileName
+                   n.firstSeenAt as registeredAt, f.fileName as fileName,
+                   coalesce(n.extractStatus, com.example.zipfit.constant.NoticeExtractStatus.PENDING) as extractStatus
             from NoticeFile f join f.notice n
             where n.source = 'SH' and f.fileRole = 'PDF' and f.serverPath is not null
             order by n.id desc, f.id desc
@@ -76,6 +79,7 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
         String getDetailUrl(); // SH 원문 게시글 주소
         LocalDateTime getRegisteredAt(); // 집핏에 등록된 시각
         String getFileName(); // 첨부 PDF 파일명
+        NoticeExtractStatus getExtractStatus(); // 관리자 화면에 표시할 자격 조건 추출·검수 상태
     }
 
     // 두 조회에 @Query(JPQL)를 사용한 이유
