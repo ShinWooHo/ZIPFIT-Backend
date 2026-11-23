@@ -1,6 +1,6 @@
 package com.example.zipfit.repository;
 
-import com.example.zipfit.client.ClaudeJudgmentClient.ClaudeAnswer;
+import com.example.zipfit.client.ClaudeApiClient.ClaudeAnswer;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import lombok.RequiredArgsConstructor;

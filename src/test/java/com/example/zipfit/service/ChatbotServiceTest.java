@@ -1,7 +1,7 @@
 package com.example.zipfit.service;
 
-import com.example.zipfit.client.ClaudeJudgmentClient;
-import com.example.zipfit.client.ClaudeJudgmentClient.ClaudeAnswer;
+import com.example.zipfit.client.ClaudeApiClient;
+import com.example.zipfit.client.ClaudeApiClient.ClaudeAnswer;
 import com.example.zipfit.constant.JudgmentStatus;
 import com.example.zipfit.domain.User;
 import com.example.zipfit.dto.chatbot.ChatbotRequest;
@@ -32,7 +32,7 @@ class ChatbotServiceTest {
     private final JudgmentService judgments = mock(JudgmentService.class);
     private final ChatbotRepository chats = mock(ChatbotRepository.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final ClaudeJudgmentClient claude = mock(ClaudeJudgmentClient.class);
+    private final ClaudeApiClient claude = mock(ClaudeApiClient.class);
     private final ChatbotService service = new ChatbotService(judgments, chats, users, claude);
 
     @Test

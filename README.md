@@ -39,5 +39,5 @@
 서버는 현재 회원 기본정보와 공고 조건을 16번과 같은 규칙 엔진으로 평가합니다. Claude에는 공고 기준과 조건별 평가 결과를 전달해 한국어 설명을 생성합니다.
 공통 응답의 `data`에 `noticeId`, `status`, `reviewReason`, `explanation`이 들어갑니다. 화면에는 응답의 `status`와 `explanation`을 함께 표시합니다.
 
-서버 환경 변수 `ANTHROPIC_API_KEY`와 `ANTHROPIC_JUDGMENT_MODEL`에 Claude API 키와 사용할 Haiku 모델 ID를 설정합니다.
+서버 환경 변수 `ANTHROPIC_API_KEY`와 `ANTHROPIC_EXPLANATION_MODEL`에 Claude API 키와 사용할 Haiku 모델 ID를 설정합니다.
 설정이 없거나 설명 생성 요청에 실패하면 HTTP 503과 `JUDGMENT_EXPLANATION_UNAVAILABLE`을 반환합니다.

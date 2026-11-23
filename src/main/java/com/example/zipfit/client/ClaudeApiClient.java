@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class ClaudeJudgmentClient {
+public class ClaudeApiClient {
     // 모델에 판정 상태의 의미와 근거를 해석하는 범위를 전달한다.
     private static final String SYSTEM_PROMPT = """
             ZIPFIT 규칙 엔진이 계산한 주택 공고 신청 자격 판정의 이유를 한국어로 짧고 쉽게 설명하세요.
@@ -56,10 +56,10 @@ public class ClaudeJudgmentClient {
     private final String model;
     private final String chatbotModel;
 
-    public ClaudeJudgmentClient(JsonMapper jsonMapper,
-            @Value("${ANTHROPIC_API_KEY:}") String apiKey,
-            @Value("${ANTHROPIC_JUDGMENT_MODEL:}") String model,
-            @Value("${ANTHROPIC_CHATBOT_MODEL:}") String chatbotModel) {
+    public ClaudeApiClient(JsonMapper jsonMapper,
+                           @Value("${ANTHROPIC_API_KEY:}") String apiKey,
+                           @Value("${ANTHROPIC_EXPLANATION_MODEL:}") String model,
+                           @Value("${ANTHROPIC_CHATBOT_MODEL:}") String chatbotModel) {
         this.jsonMapper = jsonMapper;
         // 17·18번은 같은 API 키를 쓴다. @Value의 콜론 뒤가 비어 있어 미설정 값은 빈 문자열로 들어온다.
         this.apiKey = apiKey;
@@ -110,8 +110,8 @@ public class ClaudeJudgmentClient {
                     .header("x-api-key", apiKey)
                     .header("anthropic-version", "2023-06-01")
                     .contentType(MediaType.APPLICATION_JSON)
-                    // system은 답변 규칙, messages는 질문과 근거다. 출력은 최대 600토큰으로 제한한다.
-                    .body(Map.of("model", selectedModel, "max_tokens", 600, "system", systemPrompt,
+                    // system은 답변 규칙, messages는 질문과 근거다. 출력은 최대 2,000토큰으로 제한한다.
+                    .body(Map.of("model", selectedModel, "max_tokens", 2000, "system", systemPrompt,
                             "messages", List.of(Map.of("role", "user", "content", input))))
                     .retrieve().body(JsonNode.class);
         } catch (RestClientException e) {

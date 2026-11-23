@@ -1,6 +1,6 @@
 package com.example.zipfit.service;
 
-import com.example.zipfit.client.ClaudeJudgmentClient;
+import com.example.zipfit.client.ClaudeApiClient;
 import com.example.zipfit.dto.chatbot.ChatbotRequest;
 import com.example.zipfit.dto.chatbot.ChatbotResponse;
 import com.example.zipfit.dto.chatbot.ChatbotResponse.GuideLink;
@@ -29,7 +29,7 @@ public class ChatbotService {
     private final JudgmentService judgmentService;
     private final ChatbotRepository chatbotRepository;
     private final UserRepository userRepository;
-    private final ClaudeJudgmentClient claude;
+    private final ClaudeApiClient claude;
 
     public ChatbotResponse sendMessage(long userId, ChatbotRequest request) {
         // 후속 질문은 사용자 소유 대화만 열고, 처음 연결한 공고의 범위를 유지한다.

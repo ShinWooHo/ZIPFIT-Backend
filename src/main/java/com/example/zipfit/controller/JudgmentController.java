@@ -1,6 +1,6 @@
 package com.example.zipfit.controller;
 
-import com.example.zipfit.client.ClaudeJudgmentClient;
+import com.example.zipfit.client.ClaudeApiClient;
 import com.example.zipfit.constant.SuccessCode;
 import com.example.zipfit.dto.ApiResponse;
 import com.example.zipfit.dto.judgment.FinalJudgmentRequest;
@@ -30,7 +30,7 @@ import java.util.List;
 public class JudgmentController {
     // 조회와 판정은 서비스에 맡긴다.
     private final JudgmentService judgmentService;
-    private final ClaudeJudgmentClient claude;
+    private final ClaudeApiClient claude;
 
     // GET /judgments 요청을 공고 판정 목록 조회로 연결한다.
     @GetMapping("/judgments")
