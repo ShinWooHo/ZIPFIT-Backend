@@ -5,12 +5,14 @@ import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.User;
 import com.example.zipfit.domain.UserProfile;
 import com.example.zipfit.dto.input.ExtraQuestionResponse;
+import com.example.zipfit.dto.judgment.FinalJudgmentResponse.Condition;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse.ReviewReason;
 import com.example.zipfit.dto.judgment.JudgmentSummary;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.JudgmentRepository;
 import com.example.zipfit.repository.JudgmentRepository.NoticeSnapshot;
 import com.example.zipfit.repository.JudgmentRepository.Rule;
+import com.example.zipfit.repository.JudgmentRepository.RuleDisplay;
 import com.example.zipfit.repository.UserProfileRepository;
 import com.example.zipfit.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -46,17 +48,23 @@ class JudgmentServiceTest {
         when(questions.findByNoticeId(1L)).thenReturn(List.of(
                 new ExtraQuestionResponse("PAYMENT_COUNT", "납입 횟수", "몇 회 납입했나요?", "NUMBER", List.of(), "회")));
         var paymentRule = new Rule(1, null, null, "PAYMENT_COUNT_MIN", "PAYMENT_COUNT",
-                null, "VALUE", BigDecimal.valueOf(6), null, null, null, null, true);
+                null, "VALUE", BigDecimal.valueOf(6), null, null, null, null, true,
+                new RuleDisplay("청약통장 납입 횟수", "회", "청약저축에 6회 이상 납입한 자", 4));
         when(judgments.findRules(1L)).thenReturn(List.of(incomeRule(1), paymentRule));
         var profile = mock(UserProfile.class);
         when(profiles.findById(7L)).thenReturn(Optional.of(profile));
         when(profile.getMonthlyIncome()).thenReturn(250L);
 
         // 답변이 없으면 추가 질문이 필요하고, 기준과 같으면 충족하며, 기준 아래면 불충족이다.
-        assertThat(service.judgeNotice(7L, 1L, Map.of()).reviewReason())
-                .isEqualTo(ReviewReason.ADDITIONAL_ANSWERS_REQUIRED);
+        var pending = service.judgeNotice(7L, 1L, Map.of());
+        assertThat(pending.reviewReason()).isEqualTo(ReviewReason.ADDITIONAL_ANSWERS_REQUIRED);
+        // 미입력을 충족으로 가정한 재평가는 응답의 조건별 실제 결과에 섞이지 않는다.
+        assertThat(pending.conditions()).hasSize(2);
+        assertThat(pending.conditions().getLast().status()).isEqualTo(NEEDS_REVIEW);
         var missingEvidence = service.collectEvidence(7L, 1L, Map.of());
-        assertThat(missingEvidence.judgment()).isEqualTo(service.judgeNotice(7L, 1L, Map.of()));
+        assertThat(missingEvidence.judgment().status()).isEqualTo(pending.status());
+        assertThat(missingEvidence.judgment().reviewReason()).isEqualTo(pending.reviewReason());
+        assertThat(missingEvidence.judgment().conditions()).isNull();
         assertThat(missingEvidence.conditions()).anySatisfy(condition -> {
             assertThat(condition.fieldCode()).isEqualTo("PAYMENT_COUNT_MIN");
             assertThat(condition.status()).isEqualTo(NEEDS_REVIEW);
@@ -64,9 +72,14 @@ class JudgmentServiceTest {
         });
         var json = JsonMapper.builder().build();
         var sixPayments = Map.of("PAYMENT_COUNT", json.readTree("6"));
-        assertThat(service.judgeNotice(7L, 1L, sixPayments).status()).isEqualTo(ELIGIBLE);
-        assertThat(service.judgeNotice(7L, 1L, Map.of("PAYMENT_COUNT", json.readTree("5.9"))).status())
-                .isEqualTo(INELIGIBLE);
+        var eligible = service.judgeNotice(7L, 1L, sixPayments);
+        assertThat(eligible.status()).isEqualTo(ELIGIBLE);
+        assertThat(eligible.conditions()).containsExactly(
+                new Condition("MONTHLY_INCOME_MAX", "250 이하", ELIGIBLE, null, null),
+                new Condition("청약통장 납입 횟수", "6회 이상", ELIGIBLE, "청약저축에 6회 이상 납입한 자", 4));
+        var ineligible = service.judgeNotice(7L, 1L, Map.of("PAYMENT_COUNT", json.readTree("5.9")));
+        assertThat(ineligible.status()).isEqualTo(INELIGIBLE);
+        assertThat(ineligible.conditions().getLast().status()).isEqualTo(INELIGIBLE);
 
         // 기본정보 누락은 추가 답변이 있어도 남고, 기존 기본정보가 불충족이면 신청 불가다.
         when(profile.getMonthlyIncome()).thenReturn(null);
@@ -91,6 +104,7 @@ class JudgmentServiceTest {
         var result = service.judgeNotice(7L, 1L, Map.of());
         assertThat(result.status()).isEqualTo(NEEDS_REVIEW);
         assertThat(result.reviewReason()).isEqualTo(ReviewReason.NOTICE_NOT_APPROVED);
+        assertThat(result.conditions()).isEmpty();
         verifyNoInteractions(questions);
     }
 
