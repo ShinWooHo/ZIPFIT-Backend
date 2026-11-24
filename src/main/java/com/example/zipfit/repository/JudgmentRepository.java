@@ -1,6 +1,7 @@
 package com.example.zipfit.repository;
 
 import com.example.zipfit.constant.NoticeExtractStatus;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -63,9 +64,10 @@ public class JudgmentRepository {
         return jdbc.sql("""
                 SELECT r.notice_id, r.segment, r.rank_no, r.field_code, f.input_code, r.household_size,
                        r.value_state, r.value_num, r.value_text, r.income_basis, r.addon_kind,
-                       r.child_tier, r.verified_yn
+                       r.child_tier, r.verified_yn, f.label AS rule_label, i.unit, r.quote, r.quote_page
                 FROM eligibility_rule r
                 LEFT JOIN rule_field f ON f.field_code = r.field_code
+                LEFT JOIN input_field i ON i.input_code = f.input_code
                 WHERE r.notice_id = :id
                 ORDER BY r.rule_id
                 """).param("id", noticeId).query((rs, row) -> new Rule(
@@ -73,7 +75,9 @@ public class JudgmentRepository {
                 rs.getString("field_code"), rs.getString("input_code"), rs.getObject("household_size", Integer.class),
                 rs.getString("value_state"), rs.getBigDecimal("value_num"), rs.getString("value_text"),
                 rs.getString("income_basis"), rs.getString("addon_kind"), rs.getObject("child_tier", Integer.class),
-                rs.getBoolean("verified_yn")
+                rs.getBoolean("verified_yn"),
+                new RuleDisplay(rs.getString("rule_label"), rs.getString("unit"),
+                        rs.getString("quote"), rs.getObject("quote_page", Integer.class))
         )).list();
     }
 
@@ -88,6 +92,17 @@ public class JudgmentRepository {
     public record Rule(long noticeId, String segment, Integer rank,
                        String fieldCode, String inputCode, Integer householdSize, String valueState,
                        BigDecimal amount, String text, String incomeBasis, String addonKind,
-                       Integer childTier, boolean verified) {
+                       Integer childTier, boolean verified, @JsonIgnore RuleDisplay display) {
+        // 15번 목록은 화면용 원문과 라벨을 조회하지 않는다.
+        public Rule(long noticeId, String segment, Integer rank,
+                    String fieldCode, String inputCode, Integer householdSize, String valueState,
+                    BigDecimal amount, String text, String incomeBasis, String addonKind,
+                    Integer childTier, boolean verified) {
+            this(noticeId, segment, rank, fieldCode, inputCode, householdSize, valueState,
+                    amount, text, incomeBasis, addonKind, childTier, verified, null);
+        }
     }
+
+    // DB의 원문 근거와 표시 정보다. Rule을 모델에 직렬화할 때는 포함하지 않는다.
+    public record RuleDisplay(String label, String unit, String quote, Integer quotePage) {}
 }
