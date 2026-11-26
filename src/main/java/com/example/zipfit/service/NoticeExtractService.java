@@ -29,12 +29,13 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
     private final NoticeExtractRepository repository; // 추출 기록·규칙 저장
 
     // 추출 결과 및 토큰 사용량
-    public record ExtractResult(NoticeExtraction extraction, int inputTokens, int outputTokens){
-    }
+    public record ExtractResult(NoticeExtraction extraction, List<NoticePdfTextExtractor.PageText> pages,
+                                int inputTokens, int outputTokens){}
 
     // pdf 1건을 한 모델로 추출, 글자를 못 읽는 pdf면 null
     public ExtractResult extractOnce(String model, Path pdf) throws IOException{
-        if(textExtractor.isUnreadable(textExtractor.extract(pdf))) {
+        List<NoticePdfTextExtractor.PageText> pages = textExtractor.extract(pdf);
+        if(textExtractor.isUnreadable(pages)) {
             return null; // 이미지pdf는 보내지 않고 확인 필요로 넘김
         }
 
@@ -44,7 +45,7 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
 
         NoticeExtraction extraction = jsonMapper.readValue(answer.text(), NoticeExtraction.class);
 
-        return new ExtractResult(extraction, answer.inputTokens(), answer.outputTokens());
+        return new ExtractResult(extraction, pages, answer.inputTokens(), answer.outputTokens());
     }
 
     // "가. 수급자, 나. 국가유공자"처럼 붙어 온 계층을 하나씩 나눔, 공통 조건이면 null 하나
@@ -77,17 +78,32 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         }
     }
 
+    // 공백·줄바꿈을 전부 지움, pdf는 단어 사이 공백이 깨져서
+    static String compact(String text) {
+        return text == null ? "" : text.replaceAll("\\s+", "");
+    }
+
+    // 근거 문구가 원문에 그대로 있는지
+    static boolean isQuoted(String quote, String compactSource) {
+        String q = compact(quote);
+        return !q.isEmpty() && compactSource.contains(q);
+    }
+
     // 추출 결과를 실행 기록과 규칙 줄로 저장하고 run_id를 돌려줌
     @Transactional
     public long save(long noticeId, String model, String stage, ExtractResult result) {
         repository.deleteRules(noticeId); // 같은 공고를 다시 돌려도 규칙이 쌓이지 않게
+
+        String source = compact(result.pages().stream()
+                .map(NoticePdfTextExtractor.PageText::text)
+                .reduce("", String::concat)); // 원문 전체를 공백 없이 한 덩어리로
 
         long runId = repository.insertRun(noticeId, model, stage, "PENDING",
                 result.inputTokens(), result.outputTokens()); // 검증 전이라 PENDING
         for (NoticeExtraction.Rule rule : result.extraction().rules()) {
             BigDecimal valueNum = toValueNum(rule.number(), rule.unit());
             for (String segment : splitSegments(rule.segment())) {
-                repository.insertRule(noticeId, runId, rule, segment, valueNum); // 계층마다 한 줄
+                repository.insertRule(noticeId, runId, rule, segment, valueNum, isQuoted(rule.quote(), source)); // 계층마다 한 줄
             }
         }
 

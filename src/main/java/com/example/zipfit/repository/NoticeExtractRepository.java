@@ -35,7 +35,7 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
     }
 
     public void insertRule(long noticeId, long runId, NoticeExtraction.Rule rule,
-                           String segment, BigDecimal valueNum) {
+                           String segment, BigDecimal valueNum, boolean verified) {
         jdbcClient.sql("""
                 INSERT INTO eligibility_rule
                     (notice_id, run_id, segment, rank_no, field_code, household_size,
@@ -43,7 +43,7 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                      quote, quote_page, verified_yn)
                 VALUES (:noticeId, :runId, :segment, :rankNo, :fieldCode, :householdSize,
                         :valueState, :valueNum, :valueText, :incomeBasis, :childTier,
-                        :quote, :quotePage, FALSE)
+                        :quote, :quotePage, :verified)
                 """)
                 .param("noticeId", noticeId)
                 .param("runId", runId)
@@ -57,6 +57,7 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .param("incomeBasis", rule.incomeBasis())
                 .param("childTier", rule.childTier())
                 .param("quote", rule.quote())
+                .param("verified", verified) // 근거 문구가 원문에 있으면 TRUE
                 .param("quotePage", rule.quotePage())
                 .update();
     }
@@ -73,7 +74,7 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .param("noticeId", noticeId)
                 .update();
     }
-    
+
     // 다시 추출할 때 이전 규칙을 지움
     public void deleteRules(long noticeId) {
         jdbcClient.sql("DELETE FROM eligibility_rule WHERE notice_id = :noticeId")
