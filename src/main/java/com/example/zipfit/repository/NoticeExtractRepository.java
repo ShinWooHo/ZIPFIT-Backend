@@ -9,6 +9,7 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Repository
 @RequiredArgsConstructor
@@ -57,6 +58,19 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .param("childTier", rule.childTier())
                 .param("quote", rule.quote())
                 .param("quotePage", rule.quotePage())
+                .update();
+    }
+
+    // 모집공고일과 추출 상태 갱신
+    public void updateNotice(long noticeId, LocalDateTime noticeDate, String status) {
+        jdbcClient.sql("""
+                UPDATE notice
+                SET notice_date = :noticeDate, extract_status = :status
+                WHERE notice_id = :noticeId
+                """)
+                .param("noticeDate", noticeDate)
+                .param("status", status)
+                .param("noticeId", noticeId)
                 .update();
     }
 }
