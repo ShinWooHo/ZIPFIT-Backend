@@ -53,7 +53,7 @@ class JudgmentServiceTest {
         when(judgments.findRules(1L)).thenReturn(List.of(incomeRule(1), paymentRule));
         var profile = mock(UserProfile.class);
         when(profiles.findById(7L)).thenReturn(Optional.of(profile));
-        when(profile.getMonthlyIncome()).thenReturn(250L);
+        when(profile.getMonthlyIncome()).thenReturn(2_500_000L);
 
         // 답변이 없으면 추가 질문이 필요하고, 기준과 같으면 충족하며, 기준 아래면 불충족이다.
         var pending = service.judgeNotice(7L, 1L, Map.of());
@@ -75,7 +75,7 @@ class JudgmentServiceTest {
         var eligible = service.judgeNotice(7L, 1L, sixPayments);
         assertThat(eligible.status()).isEqualTo(ELIGIBLE);
         assertThat(eligible.conditions()).containsExactly(
-                new Condition("MONTHLY_INCOME_MAX", "250 이하", ELIGIBLE, null, null),
+                new Condition("MONTHLY_INCOME_MAX", "2,500,000원 이하", ELIGIBLE, null, null),
                 new Condition("청약통장 납입 횟수", "6회 이상", ELIGIBLE, "청약저축에 6회 이상 납입한 자", 4));
         var ineligible = service.judgeNotice(7L, 1L, Map.of("PAYMENT_COUNT", json.readTree("5.9")));
         assertThat(ineligible.status()).isEqualTo(INELIGIBLE);
@@ -85,7 +85,7 @@ class JudgmentServiceTest {
         when(profile.getMonthlyIncome()).thenReturn(null);
         assertThat(service.judgeNotice(7L, 1L, sixPayments).reviewReason())
                 .isEqualTo(ReviewReason.PROFILE_OR_RULES_UNAVAILABLE);
-        when(profile.getMonthlyIncome()).thenReturn(251L);
+        when(profile.getMonthlyIncome()).thenReturn(2_500_001L);
         assertThat(service.judgeNotice(7L, 1L, sixPayments).status()).isEqualTo(INELIGIBLE);
 
         // 다른 질문의 코드나 숫자형 질문에 전달한 문자열은 입력 오류다.
@@ -120,14 +120,14 @@ class JudgmentServiceTest {
         when(judgments.findRules()).thenReturn(List.of(incomeRule(1), incomeRule(2)));
 
         // 월소득이 상한과 같으면 허용한다. 대기 중인 공고는 규칙이 있어도 확인 필요다.
-        when(profile.getMonthlyIncome()).thenReturn(250L);
+        when(profile.getMonthlyIncome()).thenReturn(2_500_000L);
         assertThat(service.findAll(7L)).containsExactly(
                 new JudgmentSummary(2, "대기 중인 공고", NEEDS_REVIEW),
                 new JudgmentSummary(1, "소득 상한 공고", ELIGIBLE)
         );
 
         // 동일한 공고를 다시 요청하면 변경된 기본 정보를 사용한다.
-        when(profile.getMonthlyIncome()).thenReturn(251L);
+        when(profile.getMonthlyIncome()).thenReturn(2_500_001L);
         assertThat(service.findAll(7L)).containsExactly(
                 new JudgmentSummary(2, "대기 중인 공고", NEEDS_REVIEW),
                 new JudgmentSummary(1, "소득 상한 공고", INELIGIBLE)
@@ -142,7 +142,7 @@ class JudgmentServiceTest {
     void leavesOutOfScopeRulesForDetailedJudgment() {
         var notice = new NoticeSnapshot(1, "공고", null, APPROVED);
         var profile = mock(UserProfile.class);
-        when(profile.getMonthlyIncome()).thenReturn(250L);
+        when(profile.getMonthlyIncome()).thenReturn(2_500_000L);
         var additionalRule = new Rule(1, null, null, "PAYMENT_COUNT_MIN", "PAYMENT_COUNT",
                 null, "VALUE", BigDecimal.ONE, null, null, null, null, true);
 
@@ -176,6 +176,6 @@ class JudgmentServiceTest {
 
     private Rule incomeRule(long noticeId) {
         return new Rule(noticeId, null, null, "MONTHLY_INCOME_MAX", "MONTHLY_INCOME",
-                null, "VALUE", new BigDecimal("250.00"), null, null, null, null, true);
+                null, "VALUE", new BigDecimal("2500000.00"), null, null, null, null, true);
     }
 }

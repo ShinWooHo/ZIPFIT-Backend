@@ -21,8 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -180,12 +183,21 @@ public class JudgmentService {
             String unit = switch (code) {
                 case "AGE_MIN", "AGE_MAX" -> "세";
                 case "MARRIAGE_DURATION_MONTHS_MAX" -> "개월";
+                case "MONTHLY_INCOME_MAX", "TOTAL_ASSETS_SELF_MAX", "TOTAL_ASSETS_HOUSEHOLD_MAX",
+                        "CAR_VALUE_SELF_MAX", "CAR_VALUE_HOUSEHOLD_MAX" -> "원";
                 default -> rule.display() == null ? null : rule.display().unit();
             };
             if (unit == null && question != null) {
                 unit = question.unit();
             }
-            String amount = rule.amount().stripTrailingZeros().toPlainString() + (unit == null ? "" : unit);
+            BigDecimal value = rule.amount().stripTrailingZeros();
+            String amount = value.toPlainString();
+            if ("원".equals(unit)) {
+                var formatter = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.ROOT));
+                formatter.setMaximumFractionDigits(Math.max(0, value.scale()));
+                amount = formatter.format(value);
+            }
+            amount += unit == null ? "" : unit;
             if (code.endsWith("_MIN")) {
                 return amount + " 이상";
             }
