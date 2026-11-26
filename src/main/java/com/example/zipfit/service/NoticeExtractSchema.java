@@ -56,7 +56,7 @@ private static Map<String, Object> object(Map<String, Object> fields){
 }
 
 // 클로드한테 보낼 형식 전체
-private static Map<String, Object> schema(){
+public static Map<String, Object> schema(){
     Map<String, Object> top = new LinkedHashMap<>();
     top.put("noticeDate", nullable("string"));
     top.put("rules", Map.of("type", "array", "items", object((ruleFields()))));
