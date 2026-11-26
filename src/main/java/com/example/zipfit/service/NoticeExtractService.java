@@ -1,11 +1,17 @@
 package com.example.zipfit.service;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import com.example.zipfit.repository.NoticeExtractRepository;
+import com.example.zipfit.client.NoticeExtractClient;
 
 import org.springframework.stereotype.Service;
-
-import com.example.zipfit.client.NoticeExtractClient;
+import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.json.JsonMapper;
@@ -16,6 +22,7 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
     private final NoticePdfTextExtractor textExtractor; // 글자 수 확인용
     private final NoticeExtractClient client; // 클로드 호출
     private final JsonMapper jsonMapper; // json 글자 자바객체로 변환
+    private final NoticeExtractRepository repository; // 추출 기록·규칙 저장
 
     // 추출 결과 및 토큰 사용량
     public record ExtractResult(NoticeExtraction extraction, int inputTokens, int outputTokens){
@@ -34,5 +41,39 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         NoticeExtraction extraction = jsonMapper.readValue(answer.text(), NoticeExtraction.class);
 
         return new ExtractResult(extraction, answer.inputTokens(), answer.outputTokens());
+    }
+
+    // "가. 수급자, 나. 국가유공자"처럼 붙어 온 계층을 하나씩 나눔, 공통 조건이면 null 하나
+    static List<String> splitSegments(String segment) {
+        if (segment == null || segment.isBlank()) {
+            return Collections.singletonList(null);
+        }
+        return Arrays.stream(segment.split(","))
+                .map(String::strip)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
+    // 금액 단위면 원으로 바꾸고, %·세·년 같은 단위는 숫자 그대로
+    static BigDecimal toValueNum(BigDecimal number, String unit) {
+        if (number == null) return null;
+        if (unit != null && unit.strip().endsWith("원")) {
+            return NoticeAmountConverter.toWon(number, unit);
+        }
+        return number;
+    }
+
+    // 추출 결과를 실행 기록과 규칙 줄로 저장하고 run_id를 돌려줌
+    @Transactional
+    public long save(long noticeId, String model, String stage, ExtractResult result) {
+        long runId = repository.insertRun(noticeId, model, stage, "PENDING",
+                result.inputTokens(), result.outputTokens()); // 검증 전이라 PENDING
+        for (NoticeExtraction.Rule rule : result.extraction().rules()) {
+            BigDecimal valueNum = toValueNum(rule.number(), rule.unit());
+            for (String segment : splitSegments(rule.segment())) {
+                repository.insertRule(noticeId, runId, rule, segment, valueNum); // 계층마다 한 줄
+            }
+        }
+        return runId;
     }
 }

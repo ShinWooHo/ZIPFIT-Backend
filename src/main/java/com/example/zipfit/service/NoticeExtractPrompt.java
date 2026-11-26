@@ -12,6 +12,7 @@ public class NoticeExtractPrompt {
                        - fieldCode는 목록에서 고릅니다. 맞는 것이 없으면 OTHER로 하고 text에 조건을 적습니다.
                        - 본인 기준과 세대 기준을 구분합니다. 세대 자산은 TOTAL_ASSETS_HOUSEHOLD_MAX입니다.
                        - segment는 공고문의 계층 이름 그대로 적고, 모든 계층 공통이면 null입니다.
+                       - 한 조건이 여러 계층에 해당하면 계층마다 줄을 나눕니다. segment에 계층을 여러 개 적지 않습니다.
                        - rankNo, householdSize, childTier는 그 조건이 특정 순위·가구원 수·자녀 수에만 해당할 때만 적습니다.
                         - 같은 조건이 본문 기본값과 가구원 수·자녀 수별 표에 모두 있으면 표의 줄만 뽑습니다.
                         - 표에 소득 % 열이 있으면 칸마다 소득 조건 줄로 뽑습니다.
