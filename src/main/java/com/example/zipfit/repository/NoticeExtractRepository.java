@@ -1,11 +1,14 @@
 package com.example.zipfit.repository;
 
+import com.example.zipfit.service.NoticeExtraction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
+
+import java.math.BigDecimal;
 
 @Repository
 @RequiredArgsConstructor
@@ -28,5 +31,32 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .param("outputTokens", outputTokens)
                 .update(keyHolder);
         return keyHolder.getKey().longValue();
+    }
+
+    public void insertRule(long noticeId, long runId, NoticeExtraction.Rule rule,
+                           String segment, BigDecimal valueNum) {
+        jdbcClient.sql("""
+                INSERT INTO eligibility_rule
+                    (notice_id, run_id, segment, rank_no, field_code, household_size,
+                     value_state, value_num, value_text, income_basis, child_tier,
+                     quote, quote_page, verified_yn)
+                VALUES (:noticeId, :runId, :segment, :rankNo, :fieldCode, :householdSize,
+                        :valueState, :valueNum, :valueText, :incomeBasis, :childTier,
+                        :quote, :quotePage, FALSE)
+                """)
+                .param("noticeId", noticeId)
+                .param("runId", runId)
+                .param("segment", segment) // 쪼갠 계층 하나
+                .param("rankNo", rule.rankNo())
+                .param("fieldCode", rule.fieldCode())
+                .param("householdSize", rule.householdSize())
+                .param("valueState", rule.valueState())
+                .param("valueNum", valueNum) // 원 단위로 바꾼 값
+                .param("valueText", rule.text())
+                .param("incomeBasis", rule.incomeBasis())
+                .param("childTier", rule.childTier())
+                .param("quote", rule.quote())
+                .param("quotePage", rule.quotePage())
+                .update();
     }
 }
