@@ -617,7 +617,6 @@ INSERT INTO rule_field (field_code, label, input_code) VALUES
     -- 회원가입에서 받은 값으로 평가하므로 가입 후 입력 항목에는 연결하지 않는다.
     ('MARITAL_STATUS_EQ', '혼인 여부', NULL),
     ('MARRIAGE_DURATION_MONTHS_MAX', '혼인 기간 상한(개월)', NULL),
-    ('MARRIAGE_DURATION_MONTHS_MAX', '혼인 기간 상한(개월)', NULL),
     -- 목록에 없는 조건은 비교할 입력이 없어 확인 필요로 판정한다.
     ('OTHER', '기타 조건', NULL)
 -- 기존 조건 코드와 충돌하면 같은 키를 대입해 저장된 이름과 입력 매핑을 보존한다.
