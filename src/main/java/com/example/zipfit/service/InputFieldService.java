@@ -114,9 +114,9 @@ public class InputFieldService {
             default -> List.of();
         };
 
-        // 금액 입력 계약은 만원 단위다. 기존 DB의 단위가 '원'이어도 이 계약을 유지한다.
+        // 금액 입력은 원 단위를 사용한다.
         String unit = switch (field.getInputCode()) {
-            case "MONTHLY_INCOME", "TOTAL_ASSETS", "CAR_VALUE" -> "만원";
+            case "MONTHLY_INCOME", "TOTAL_ASSETS", "CAR_VALUE" -> "원";
             default -> field.getUnit();
         };
 
