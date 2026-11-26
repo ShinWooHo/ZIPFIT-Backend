@@ -73,4 +73,11 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .param("noticeId", noticeId)
                 .update();
     }
+    
+    // 다시 추출할 때 이전 규칙을 지움
+    public void deleteRules(long noticeId) {
+        jdbcClient.sql("DELETE FROM eligibility_rule WHERE notice_id = :noticeId")
+                .param("noticeId", noticeId)
+                .update();
+    }
 }

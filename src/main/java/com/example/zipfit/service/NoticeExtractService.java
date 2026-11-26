@@ -80,6 +80,8 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
     // 추출 결과를 실행 기록과 규칙 줄로 저장하고 run_id를 돌려줌
     @Transactional
     public long save(long noticeId, String model, String stage, ExtractResult result) {
+        repository.deleteRules(noticeId); // 같은 공고를 다시 돌려도 규칙이 쌓이지 않게
+
         long runId = repository.insertRun(noticeId, model, stage, "PENDING",
                 result.inputTokens(), result.outputTokens()); // 검증 전이라 PENDING
         for (NoticeExtraction.Rule rule : result.extraction().rules()) {
