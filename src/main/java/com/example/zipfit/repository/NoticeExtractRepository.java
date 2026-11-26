@@ -62,11 +62,11 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .update();
     }
 
-    // 모집공고일과 추출 상태 갱신
+    // 모집공고일과 추출 상태 갱신, 날짜가 null이면 기존 날짜 유지
     public void updateNotice(long noticeId, LocalDateTime noticeDate, String status) {
         jdbcClient.sql("""
                 UPDATE notice
-                SET notice_date = :noticeDate, extract_status = :status
+                SET notice_date = COALESCE(:noticeDate, notice_date), extract_status = :status
                 WHERE notice_id = :noticeId
                 """)
                 .param("noticeDate", noticeDate)

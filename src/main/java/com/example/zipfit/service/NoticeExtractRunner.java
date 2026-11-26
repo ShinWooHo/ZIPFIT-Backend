@@ -24,13 +24,12 @@ public class NoticeExtractRunner { // haiku → 실패하면 sonnet → 그래�
         repository.updateNotice(noticeId, null, NoticeExtractStatus.REVIEW_REQUIRED.name()); // 둘 다 실패
     }
 
-    // 한 모델로 추출하고 저장까지, 성공하면 true
+    // 한 모델로 추출하고 저장까지, 검증까지 통과하면 true
     private boolean tryOnce(long noticeId, Path pdf, String model, String stage) {
         try {
             NoticeExtractService.ExtractResult result = extractService.extractOnce(model, pdf);
             if (result == null) return false; // 이미지 pdf, API는 부르지 않음
-            extractService.save(noticeId, model, stage, result);
-            return true;
+            return extractService.save(noticeId, model, stage, result); // 검증 실패면 false → 다음 모델
         } catch (Exception e) {
             log.warn("공고 {} {} 추출 실패: {} {}", noticeId, stage, e.getClass().getSimpleName(), e.getMessage());
             return false;

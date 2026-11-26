@@ -89,28 +89,33 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         return !q.isEmpty() && compactSource.contains(q);
     }
 
-    // 추출 결과를 실행 기록과 규칙 줄로 저장하고 run_id를 돌려줌
+    // 추출 결과를 실행 기록과 규칙 줄로 저장하고, 검증 통과 여부를 돌려줌
     @Transactional
-    public long save(long noticeId, String model, String stage, ExtractResult result) {
+    public boolean save(long noticeId, String model, String stage, ExtractResult result) {
         repository.deleteRules(noticeId); // 같은 공고를 다시 돌려도 규칙이 쌓이지 않게
 
         String source = compact(result.pages().stream()
                 .map(NoticePdfTextExtractor.PageText::text)
                 .reduce("", String::concat)); // 원문 전체를 공백 없이 한 덩어리로
 
-        long runId = repository.insertRun(noticeId, model, stage, "PENDING",
-                result.inputTokens(), result.outputTokens()); // 검증 전이라 PENDING
-        for (NoticeExtraction.Rule rule : result.extraction().rules()) {
+        List<NoticeExtraction.Rule> rules = result.extraction().rules();
+        boolean passed = !rules.isEmpty()
+                && rules.stream().allMatch(rule -> isQuoted(rule.quote(), source)); // 규칙이 1개 이상이고 모든 근거 문구가 원문에 있으면 통과
+
+        long runId = repository.insertRun(noticeId, model, stage, passed ? "PASS" : "FAIL",
+                result.inputTokens(), result.outputTokens());
+        for (NoticeExtraction.Rule rule : rules) {
             BigDecimal valueNum = toValueNum(rule.number(), rule.unit());
             for (String segment : splitSegments(rule.segment())) {
                 repository.insertRule(noticeId, runId, rule, segment, valueNum, isQuoted(rule.quote(), source)); // 계층마다 한 줄
             }
         }
 
+        NoticeExtractStatus status = passed ? NoticeExtractStatus.APPROVED : NoticeExtractStatus.REVIEW_REQUIRED;
         repository.updateNotice(noticeId,
                 toNoticeDate(result.extraction().noticeDate()),
-                NoticeExtractStatus.REVIEW_REQUIRED.name()); // 검증 전이라 확인 필요
+                status.name()); // 통과면 판정에 사용, 아니면 관리자 확인
 
-        return runId;
+        return passed;
     }
 }
