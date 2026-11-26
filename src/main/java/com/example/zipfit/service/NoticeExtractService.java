@@ -6,9 +6,13 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 
 import com.example.zipfit.repository.NoticeExtractRepository;
 import com.example.zipfit.client.NoticeExtractClient;
+import com.example.zipfit.constant.NoticeExtractStatus;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,6 +67,16 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         return number;
     }
 
+    // "2026-03-15" 글자를 날짜로 바꿈, 없거나 형식이 틀리면 null
+    static LocalDateTime toNoticeDate(String noticeDate) {
+        if (noticeDate == null || noticeDate.isBlank()) return null;
+        try {
+            return LocalDate.parse(noticeDate.strip()).atStartOfDay();
+        } catch (DateTimeParseException e) {
+            return null; // 모델이 "2026.03.15"처럼 다른 형식으로 줄 수 있음
+        }
+    }
+
     // 추출 결과를 실행 기록과 규칙 줄로 저장하고 run_id를 돌려줌
     @Transactional
     public long save(long noticeId, String model, String stage, ExtractResult result) {
@@ -74,6 +88,11 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                 repository.insertRule(noticeId, runId, rule, segment, valueNum); // 계층마다 한 줄
             }
         }
+
+        repository.updateNotice(noticeId,
+                toNoticeDate(result.extraction().noticeDate()),
+                NoticeExtractStatus.REVIEW_REQUIRED.name()); // 검증 전이라 확인 필요
+
         return runId;
     }
 }
