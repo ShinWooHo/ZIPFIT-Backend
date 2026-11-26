@@ -32,7 +32,7 @@ public class NoticeExtractRunner { // haiku → 실패하면 sonnet → 그래�
             extractService.save(noticeId, model, stage, result);
             return true;
         } catch (Exception e) {
-            log.warn("공고 {} {} 추출 실패: {}", noticeId, stage, e.getClass().getSimpleName()); // 에러 종류만
+            log.warn("공고 {} {} 추출 실패: {} {}", noticeId, stage, e.getClass().getSimpleName(), e.getMessage());
             return false;
         }
     }

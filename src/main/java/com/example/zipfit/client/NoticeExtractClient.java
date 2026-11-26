@@ -31,7 +31,7 @@ public class NoticeExtractClient { // 공고문 pdf를 클로드한테 보냄
 
         factory.setConnectTimeout(Duration.ofSeconds(5)); // 연결 대기 5초
 
-        factory.setReadTimeout(Duration.ofMinutes(5)); // 응답 대기 5분
+        factory.setReadTimeout(Duration.ofMinutes(10)); // 응답 대기 10분
 
         client = RestClient.builder().baseUrl("https://api.anthropic.com")
                 .requestFactory(factory).build();
@@ -63,7 +63,7 @@ public class NoticeExtractClient { // 공고문 pdf를 클로드한테 보냄
         Map<String, Object> question = Map.of("type", "text", "text", prompt);
 
         Map<String, Object> body = Map.of("model", model,
-                "max_tokens", 16000,
+                "max_tokens", 40000,
                 "messages", List.of(Map.of("role", "user", "content", List.of(pdf, question))),
                 "output_config", Map.of("format", Map.of("type", "json_schema", "schema", schema)
                 )
@@ -83,7 +83,8 @@ public class NoticeExtractClient { // 공고문 pdf를 클로드한테 보냄
     // 정상 종료한 답에서 글자만 꺼냄
     private ExtractAnswer readAnswer(JsonNode response) {
         if(response == null || !"end_turn".equals(response.path("stop_reason").asString())){
-            throw new IllegalStateException("Claude의 답이 정상 종료되지 않음");
+            throw new IllegalStateException("Claude의 답이 정상 종료되지 않음: "
+                    + (response == null ? "응답 없음" : response.path("stop_reason").asString()));
         }
         StringBuilder text = new StringBuilder();
         for(JsonNode block : response.path("content")) {
