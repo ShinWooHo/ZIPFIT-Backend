@@ -33,6 +33,32 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
                                           @Param("afterId") Long afterId,
                                           Pageable pageable);
 
+    // 위와 같되 세부 유형(AIS_TP_CD)으로 고름: 판정 대상 유형의 pdf만 받을 때 사용
+    @Query("""
+            select f from NoticeFile f join f.notice n
+            where n.source = 'LH' and n.status <> '접수마감'
+              and n.aisTpCd in :aisTypes and f.fileRole in :fileRoles
+              and f.serverPath is null and f.id > :afterId
+            order by f.id asc
+            """)
+    List<NoticeFile> findLhPdfsToDownloadByAisTypes(@Param("aisTypes") List<String> aisTypes,
+                                                    @Param("fileRoles") List<String> fileRoles,
+                                                    @Param("afterId") Long afterId,
+                                                    Pageable pageable);
+
+    // 받아 둔 pdf가 있고 아직 추출하지 않은(PENDING) 대상 유형 공고의 pdf를 오래된순으로
+    @Query("""
+            select f from NoticeFile f join fetch f.notice n
+            where n.source = 'LH' and n.aisTpCd in :aisTypes and f.fileRole in :fileRoles
+              and f.serverPath is not null
+              and (n.extractStatus is null
+                   or n.extractStatus = com.example.zipfit.constant.NoticeExtractStatus.PENDING)
+            order by f.id asc
+            """)
+    List<NoticeFile> findLhPdfsToExtract(@Param("aisTypes") List<String> aisTypes,
+                                         @Param("fileRoles") List<String> fileRoles,
+                                         Pageable pageable);
+
     /**
      * 새 PDF에서 계산한 SHA-256 해시가 이미 저장돼 있는지 확인한다.
      * Spring Data JPA는 메서드 이름의 ShPdfSha256을 NoticeFile 필드로 해석해 조회 조건을 만든다.

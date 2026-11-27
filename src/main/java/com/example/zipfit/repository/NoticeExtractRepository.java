@@ -35,26 +35,27 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
     }
 
     public void insertRule(long noticeId, long runId, NoticeExtraction.Rule rule,
-                           String segment, BigDecimal valueNum, boolean verified) {
+                           String segment, BigDecimal valueNum, String addonKind, boolean verified) {
         jdbcClient.sql("""
                 INSERT INTO eligibility_rule
                     (notice_id, run_id, segment, rank_no, field_code, household_size,
-                     value_state, value_num, value_text, income_basis, child_tier,
+                     value_state, value_num, value_text, income_basis, addon_kind, child_tier,
                      quote, quote_page, verified_yn)
                 VALUES (:noticeId, :runId, :segment, :rankNo, :fieldCode, :householdSize,
-                        :valueState, :valueNum, :valueText, :incomeBasis, :childTier,
+                        :valueState, :valueNum, :valueText, :incomeBasis, :addonKind, :childTier,
                         :quote, :quotePage, :verified)
                 """)
                 .param("noticeId", noticeId)
                 .param("runId", runId)
-                .param("segment", segment) // 쪼갠 계층 하나
+                .param("segment", cut(segment, 50)) // 쪼갠 계층 하나
                 .param("rankNo", rule.rankNo())
                 .param("fieldCode", rule.fieldCode())
                 .param("householdSize", rule.householdSize())
                 .param("valueState", rule.valueState())
                 .param("valueNum", valueNum) // 원 단위로 바꾼 값
-                .param("valueText", rule.text())
-                .param("incomeBasis", rule.incomeBasis())
+                .param("valueText", cut(rule.text(), 200))
+                .param("incomeBasis", cut(rule.incomeBasis(), 50))
+                .param("addonKind", addonKind) // 맞벌이 기준 줄이면 DUAL_INCOME, 아니면 null
                 .param("childTier", rule.childTier())
                 .param("quote", rule.quote())
                 .param("verified", verified) // 근거 문구가 원문에 있으면 TRUE
@@ -80,5 +81,10 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
         jdbcClient.sql("DELETE FROM eligibility_rule WHERE notice_id = :noticeId")
                 .param("noticeId", noticeId)
                 .update();
+    }
+
+    // 칸 길이를 넘는 글자는 잘라서 저장이 통째로 실패하지 않게 함
+    private static String cut(String text, int length) {
+        return text == null || text.length() <= length ? text : text.substring(0, length);
     }
 }

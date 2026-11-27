@@ -59,8 +59,19 @@ public class LhNoticeFileDownloadService {// lh 첨부 pdf를 서버 폴더에 �
     // afterId 다음 번호부터 lh pdf를 limit건 받고, 마지막으로 본 파일 번호를 반환
     @Transactional
     public long downloadPending(List<String> types, long afterId, int limit){
-        List<NoticeFile> files = noticeFileRepository.findLhPdfsToDownload(
-                types, PDF_ROLES, afterId, PageRequest.of(0, limit));
+        return download(noticeFileRepository.findLhPdfsToDownload(
+                types, PDF_ROLES, afterId, PageRequest.of(0, limit)), afterId);
+    }
+
+    // 판정 대상 유형(국민임대·행복주택·매입임대 등)의 pdf만 afterId 다음 번호부터 limit건 받음
+    @Transactional
+    public long downloadPendingTargets(long afterId, int limit){
+        return download(noticeFileRepository.findLhPdfsToDownloadByAisTypes(
+                NoticeExtractRunner.TARGET_AIS_TYPES, PDF_ROLES, afterId, PageRequest.of(0, limit)), afterId);
+    }
+
+    // 고른 파일을 차례로 받고, 마지막으로 본 파일 번호를 반환
+    private long download(List<NoticeFile> files, long afterId){
         long lastId = afterId;
         for(NoticeFile file: files){
             lastId = file.getId(); // 실패해도 다음 호출은 이 번호 다음부터

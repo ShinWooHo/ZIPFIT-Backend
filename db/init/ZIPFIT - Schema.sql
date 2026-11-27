@@ -391,6 +391,11 @@ ALTER TABLE users
 ALTER TABLE notice_file
     ADD COLUMN IF NOT EXISTS sh_pdf_sha256 CHAR (64) NULL COMMENT 'SH PDF 원본의 SHA-256 해시' AFTER server_path,
     ADD UNIQUE INDEX IF NOT EXISTS uk_notice_file_sh_pdf_sha256 (sh_pdf_sha256);
+
+-- 공고문 계층 이름과 소득 기준 이름이 20자를 넘는 경우가 있어 50자로 늘린다. 이미 50자면 그대로다.
+ALTER TABLE eligibility_rule
+    MODIFY segment VARCHAR(50) NULL COMMENT '대상 계층',
+    MODIFY income_basis VARCHAR(50) NULL COMMENT '소득 기준 종류';
 -- 현재 DB의 컬럼 타입을 확인한다. 신규 DB와 이미 갱신된 DB는 두 컬럼이 VARCHAR(7)이다.
 -- 이전 타입이 남은 DB에서만 ALTER TABLE을 실행한다. DO 0은 테이블을 변경하지 않는다.
 SET
