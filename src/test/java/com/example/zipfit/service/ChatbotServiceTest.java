@@ -3,15 +3,18 @@ package com.example.zipfit.service;
 import com.example.zipfit.client.ClaudeApiClient;
 import com.example.zipfit.client.ClaudeApiClient.ClaudeAnswer;
 import com.example.zipfit.constant.JudgmentStatus;
+import com.example.zipfit.domain.Notice;
 import com.example.zipfit.domain.User;
 import com.example.zipfit.dto.chatbot.ChatbotRequest;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse;
+import com.example.zipfit.dto.judgment.FinalJudgmentResponse.ReviewReason;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.ChatbotRepository;
 import com.example.zipfit.repository.ChatbotRepository.Message;
 import com.example.zipfit.repository.ChatbotRepository.Session;
 import com.example.zipfit.repository.UserRepository;
+import com.example.zipfit.repository.NoticeRepository;
 import com.example.zipfit.service.JudgmentService.ChatbotEvidence;
 import com.example.zipfit.service.JudgmentService.JudgmentEvidence;
 import org.junit.jupiter.api.Test;
@@ -32,8 +35,32 @@ class ChatbotServiceTest {
     private final JudgmentService judgments = mock(JudgmentService.class);
     private final ChatbotRepository chats = mock(ChatbotRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final NoticeRepository notices = mock(NoticeRepository.class);
     private final ClaudeApiClient claude = mock(ClaudeApiClient.class);
-    private final ChatbotService service = new ChatbotService(judgments, chats, users, claude);
+    private final ChatbotService service = new ChatbotService(judgments, chats, users, notices, claude);
+
+    @Test
+    void sendsApplicationInformationForNoticeUnderReview() {
+        var judgment = new FinalJudgmentResponse(20L, JudgmentStatus.NEEDS_REVIEW, ReviewReason.NOTICE_NOT_APPROVED);
+        when(judgments.collectChatbotEvidence(7L, 20L, Map.of()))
+                .thenReturn(new ChatbotEvidence(new JudgmentEvidence(judgment, List.of()), List.of()));
+        var notice = mock(Notice.class);
+        when(notice.getApplyMethod()).thenReturn("온라인 접수");
+        when(notice.getDetailUrl()).thenReturn("https://example.com/notice/20");
+        when(notices.findById(20L)).thenReturn(Optional.of(notice));
+        var user = mock(User.class);
+        when(user.hasChatConsent()).thenReturn(true);
+        when(users.findById(7L)).thenReturn(Optional.of(user));
+        when(claude.answer(anyMap())).thenAnswer(invocation -> {
+            Map<?, ?> context = invocation.getArgument(0);
+            assertEquals(Map.of("method", "온라인 접수", "noticeUrl", "https://example.com/notice/20"),
+                    context.get("application"));
+            assertEquals(List.of(), context.get("verifiedRules"));
+            return new ClaudeAnswer("온라인 접수입니다.", "chat-model", 50, 10);
+        });
+
+        service.sendMessage(7L, new ChatbotRequest("신청은 어디서 해요?", 20L, null, null, null));
+    }
 
     @Test
     void continuesOwnedNoticeSessionWithServerJudgmentAndRecentHistory() {
