@@ -71,12 +71,32 @@ public class NotificationSetting {
         setting.consentAt = agreed ? LocalDateTime.now() : null;
         return setting;
     }
+
+    /**
+     * 알림 설정 수정 (32번). 보낸 값만 바꾸고, 빈 값(null)은 그대로 둠.
+     * 꺼져 있다가 하나라도 켜면 그때를 동의 시각으로 기록하고, 다 끄면 동의 시각을 지움 (가입 때와 같은 규칙).
+     * 41번 새 공고 알림은 동의 시각이 있는 회원에게만 보내서, 가입 때 동의 안 했다가 나중에 켠 회원도 받게 하려고
+     */
     public void updateSettings(Boolean newNoticeYn, Boolean recommendYn) {
+        boolean wasOn = isAnyOn();
         if (newNoticeYn != null) {
             this.newNoticeYn = newNoticeYn;
         }
         if (recommendYn != null) {
             this.recommendYn = recommendYn;
         }
+        if (!isAnyOn()) {
+            this.consentAt = null; // 다 끄면 동의 철회
+        } else if (!wasOn || this.consentAt == null) {
+            this.consentAt = LocalDateTime.now();  // 꺼져있다가 켜면 지금 동의한 것으로 기록
+        }
+    }
+
+    /**
+     * 새 공고 · 추천 알림 중 하나라도 켜져 있는지
+     * @return 하나라도 켜져 있으면 true
+     */
+    private boolean isAnyOn() {
+        return Boolean.TRUE.equals(newNoticeYn) || Boolean.TRUE.equals(recommendYn);
     }
 }

@@ -11,6 +11,19 @@ spring:
       max-file-size: 20MB # PDF 파일 한 개의 최대 크기
       max-request-size: 21MB # 파일과 텍스트 필드를 포함한 요청 전체의 최대 크기
 
+  mail: # 41번 새 공고 알림 메일 (Gmail SMTP) 계정 · 앱 비밀번호는 환경변수로 받음. 없으면 메일 안보냄
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true # 587 포트는 암호화 (STARTTLS)를 켜야 Gmail이 받아 줌
+      mail.smtp.connectiontimeout: 5000 # 메일 서버가 응답이 없을 때 5초에서 멈춤
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+
 server: # 내장 웹 서버 설정
   tomcat: # 멀티파트 요청을 읽는 Tomcat의 설정
     max-part-header-size: 4KB # 한글 파일명이 길어도 첨부 항목의 헤더를 읽을 수 있도록 한도를 지정
@@ -25,3 +38,9 @@ jwt:
 zipfit:
   crypto:
     profile-key: ${PROFILE_ENCRYPTION_KEY:}
+
+  new-notice-mail: # 41번 새 공고 알림
+    enabled: ${NEW_NOTICE_MAIL_ENABLED:false} # true일 때만 정해진 시간마다 보냄
+    cron: "${NEW_NOTICE_MAIL_CRON:0 5 * * * *}" # 초 분 시 일 월 요일. 기본은 매시 5분
+    lookback-hours: 24 # 최근 24시간 안에 처음 수집된 공고를 새 공고로 봄
+    front-url: http://localhost:5173 # 메일 속 '자세히 보기' 링크 앞부분
