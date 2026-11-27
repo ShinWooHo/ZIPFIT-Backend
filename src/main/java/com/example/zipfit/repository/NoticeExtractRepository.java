@@ -1,0 +1,90 @@
+package com.example.zipfit.repository;
+
+import com.example.zipfit.service.NoticeExtraction;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import org.springframework.jdbc.support.KeyHolder;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Repository
+@RequiredArgsConstructor
+public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 저장
+    private final JdbcClient jdbcClient;
+
+    public long insertRun(long noticeId, String model, String stage, String result,
+                          int inputTokens, int outputTokens) {
+        KeyHolder keyHolder = new GeneratedKeyHolder(); // DB가 만든 run_id를 받을 그릇
+        jdbcClient.sql("""
+                INSERT INTO extraction_run
+                    (notice_id, model, stage, result, input_tokens, output_tokens, created_at)
+                VALUES (:noticeId, :model, :stage, :result, :inputTokens, :outputTokens, NOW())
+                """)
+                .param("noticeId", noticeId)
+                .param("model", model)
+                .param("stage", stage)
+                .param("result", result)
+                .param("inputTokens", inputTokens)
+                .param("outputTokens", outputTokens)
+                .update(keyHolder);
+        return keyHolder.getKey().longValue();
+    }
+
+    public void insertRule(long noticeId, long runId, NoticeExtraction.Rule rule,
+                           String segment, BigDecimal valueNum, String addonKind, boolean verified) {
+        jdbcClient.sql("""
+                INSERT INTO eligibility_rule
+                    (notice_id, run_id, segment, rank_no, field_code, household_size,
+                     value_state, value_num, value_text, income_basis, addon_kind, child_tier,
+                     quote, quote_page, verified_yn)
+                VALUES (:noticeId, :runId, :segment, :rankNo, :fieldCode, :householdSize,
+                        :valueState, :valueNum, :valueText, :incomeBasis, :addonKind, :childTier,
+                        :quote, :quotePage, :verified)
+                """)
+                .param("noticeId", noticeId)
+                .param("runId", runId)
+                .param("segment", cut(segment, 50)) // 쪼갠 계층 하나
+                .param("rankNo", rule.rankNo())
+                .param("fieldCode", rule.fieldCode())
+                .param("householdSize", rule.householdSize())
+                .param("valueState", rule.valueState())
+                .param("valueNum", valueNum) // 원 단위로 바꾼 값
+                .param("valueText", cut(rule.text(), 200))
+                .param("incomeBasis", cut(rule.incomeBasis(), 50))
+                .param("addonKind", addonKind) // 맞벌이 기준 줄이면 DUAL_INCOME, 아니면 null
+                .param("childTier", rule.childTier())
+                .param("quote", rule.quote())
+                .param("verified", verified) // 근거 문구가 원문에 있으면 TRUE
+                .param("quotePage", rule.quotePage())
+                .update();
+    }
+
+    // 모집공고일과 추출 상태 갱신, 날짜가 null이면 기존 날짜 유지
+    public void updateNotice(long noticeId, LocalDateTime noticeDate, String status) {
+        jdbcClient.sql("""
+                UPDATE notice
+                SET notice_date = COALESCE(:noticeDate, notice_date), extract_status = :status
+                WHERE notice_id = :noticeId
+                """)
+                .param("noticeDate", noticeDate)
+                .param("status", status)
+                .param("noticeId", noticeId)
+                .update();
+    }
+
+    // 다시 추출할 때 이전 규칙을 지움
+    public void deleteRules(long noticeId) {
+        jdbcClient.sql("DELETE FROM eligibility_rule WHERE notice_id = :noticeId")
+                .param("noticeId", noticeId)
+                .update();
+    }
+
+    // 칸 길이를 넘는 글자는 잘라서 저장이 통째로 실패하지 않게 함
+    private static String cut(String text, int length) {
+        return text == null || text.length() <= length ? text : text.substring(0, length);
+    }
+}

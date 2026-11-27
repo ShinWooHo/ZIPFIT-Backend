@@ -234,14 +234,14 @@ CREATE TABLE eligibility_rule
     rule_id        BIGINT NOT NULL AUTO_INCREMENT   COMMENT '조건 번호',
     notice_id      BIGINT NULL   COMMENT '공고 번호',
     run_id         BIGINT NULL   COMMENT '추출 실행 번호',
-    segment        VARCHAR(20) NULL   COMMENT '대상 계층',
+    segment        VARCHAR(50) NULL   COMMENT '대상 계층',
     rank_no        TINYINT NULL   COMMENT '순위',
     field_code     VARCHAR(40) NULL   COMMENT '조건 코드',
     household_size TINYINT NULL   COMMENT '가구원 수',
     value_state    VARCHAR(20) NULL   COMMENT '값 상태',
     value_num      DECIMAL(15, 2) NULL   COMMENT '숫자 값(금액은 원 단위)',
     value_text     VARCHAR(200) NULL   COMMENT '문장 값',
-    income_basis   VARCHAR(20) NULL   COMMENT '소득 기준 종류',
+    income_basis   VARCHAR(50) NULL   COMMENT '소득 기준 종류',
     addon_kind     VARCHAR(20) NULL   COMMENT '가산 구분',
     child_tier     TINYINT NULL   COMMENT '자녀 수 구간',
     quote          TEXT NULL   COMMENT '원문 근거',
@@ -391,6 +391,11 @@ ALTER TABLE users
 ALTER TABLE notice_file
     ADD COLUMN IF NOT EXISTS sh_pdf_sha256 CHAR (64) NULL COMMENT 'SH PDF 원본의 SHA-256 해시' AFTER server_path,
     ADD UNIQUE INDEX IF NOT EXISTS uk_notice_file_sh_pdf_sha256 (sh_pdf_sha256);
+
+-- 공고문 계층 이름과 소득 기준 이름이 20자를 넘는 경우가 있어 50자로 늘린다. 이미 50자면 그대로다.
+ALTER TABLE eligibility_rule
+    MODIFY segment VARCHAR(50) NULL COMMENT '대상 계층',
+    MODIFY income_basis VARCHAR(50) NULL COMMENT '소득 기준 종류';
 -- 현재 DB의 컬럼 타입을 확인한다. 신규 DB와 이미 갱신된 DB는 두 컬럼이 VARCHAR(7)이다.
 -- 이전 타입이 남은 DB에서만 ALTER TABLE을 실행한다. DO 0은 테이블을 변경하지 않는다.
 SET
@@ -618,6 +623,8 @@ INSERT INTO rule_field (field_code, label, input_code) VALUES
     ('OCCUPATION_GROUP_EQ', '학업·직업 상태', 'OCCUPATION_GROUPS'),
     -- 회원가입에서 받은 값으로 평가하므로 가입 후 입력 항목에는 연결하지 않는다.
     ('MARITAL_STATUS_EQ', '혼인 여부', NULL),
-    ('MARRIAGE_DURATION_MONTHS_MAX', '혼인 기간 상한(개월)', NULL)
+    ('MARRIAGE_DURATION_MONTHS_MAX', '혼인 기간 상한(개월)', NULL),
+    -- 목록에 없는 조건은 비교할 입력이 없어 확인 필요로 판정한다.
+    ('OTHER', '기타 조건', NULL)
 -- 기존 조건 코드와 충돌하면 같은 키를 대입해 저장된 이름과 입력 매핑을 보존한다.
 ON DUPLICATE KEY UPDATE field_code = VALUES(field_code);
