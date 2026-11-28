@@ -1,5 +1,6 @@
 package com.example.zipfit.service;
 
+import org.springframework.data.domain.PageRequest;
 import com.example.zipfit.domain.Notice;
 import com.example.zipfit.service.NoticeCollectService;
 import com.example.zipfit.repository.NoticeRepository;
@@ -53,5 +54,35 @@ public class NoticeCollectJob {
             }
         }
         System.out.println("===== 공급 전체: 성공 " + ok + "실패 " + fail + "/ 총 " + notices.size() + " =====");
+    }
+
+    // 접수마감이 아닌 대상 유형 공고 중 상세(첨부파일 목록)를 아직 못 받은 공고만, 새 공고부터 limit건
+    public int collectOpenTargetDetails(int limit) {
+        int ok = 0;
+        for (Long id : noticeRepository.findOpenTargetIdsWithoutFiles(
+                NoticeExtractRunner.TARGET_AIS_TYPES, PageRequest.of(0, limit))) {
+            try {
+                noticeCollectService.collectDetail(id);   // 공고 하나 = 트랜잭션 하나
+                ok++;
+            } catch (Exception e) {   // 에러 메시지엔 요청 주소(키 포함)가 섞일 수 있어서 에러 종류 이름만 찍음
+                System.out.println("===== 상세 실패: 공고 " + id + ", " + e.getClass().getSimpleName() + " =====");
+            }
+        }
+        return ok;
+    }
+
+    // 접수마감이 아닌 대상 유형 공고 중 공급정보를 아직 못 받은 공고만, 새 공고부터 limit건
+    public int collectOpenTargetSupplies(int limit) {
+        int ok = 0;
+        for (Long id : noticeRepository.findOpenTargetIdsWithoutSupplies(
+                NoticeExtractRunner.TARGET_AIS_TYPES, PageRequest.of(0, limit))) {
+            try {
+                noticeCollectService.collectSupply(id);
+                ok++;
+            } catch (Exception e) {
+                System.out.println("===== 공급 실패: 공고 " + id + ", " + e.getClass().getSimpleName() + " =====");
+            }
+        }
+        return ok;
     }
 }
