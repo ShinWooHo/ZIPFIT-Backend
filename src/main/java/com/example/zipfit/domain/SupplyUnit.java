@@ -52,4 +52,8 @@ public class SupplyUnit {
         this.location = location;
         this.complexName = complexName;
     }
+
+    public void updateLocation(String location) {
+        this.location = location;
+    }
 }

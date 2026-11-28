@@ -41,14 +41,14 @@ CREATE TABLE rule_field
     PRIMARY KEY (field_code)
 ) COMMENT='조건 항목';
 
--- 회원별 관심 지역과 공급 유형 조합. ALL은 전체 범위를 나타낸다.
--- 복합 고유 키는 같은 회원의 동일한 관심 조건이 중복 등록되는 것을 막는다.
+-- 회원별 관심 지역 또는 공급 유형을 각각 저장한다. 광역 지역과 시 단위 선택값도 문자열로 저장한다.
+-- ALL은 전체 범위를 나타내며, 관심 조건이 없는 경우에도 전체 공고를 대상으로 한다.
 CREATE TABLE notification_interest
 (
     interest_id BIGINT      NOT NULL AUTO_INCREMENT   COMMENT '관심 번호',
     user_id     BIGINT      NOT NULL COMMENT '회원 번호',
-    region      VARCHAR(50) NOT NULL DEFAULT 'ALL' COMMENT '관심 지역',
-    supply_type VARCHAR(40) NOT NULL DEFAULT 'ALL' COMMENT '관심 공급 유형',
+    region      VARCHAR(50) NULL COMMENT '관심 지역',
+    supply_type VARCHAR(40) NULL COMMENT '관심 공급 유형',
     PRIMARY KEY (interest_id),
     UNIQUE KEY uk_notification_interest (user_id, region, supply_type)
 ) COMMENT='알림 관심 조건';

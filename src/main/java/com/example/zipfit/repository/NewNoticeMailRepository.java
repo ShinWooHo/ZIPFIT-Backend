@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * 41번 새 공고 알림에 필요한 조회와 발송 기록
- * 공고 · 알림 설정 · 관심 조건 · 회원 표를 함께 읽어야 해서 엔티티 대신 SQL을 바로 씀(JdbcClient)
+ * 공고 · 상세 소재지 · 알림 설정 · 관심 조건 · 회원 표를 함께 읽어야 해서 SQL을 바로 씀(JdbcClient)
  * 병욱 추출 코드(NoticeExtractRepository)와 같은 방식
  * 관심 조건(notification_interest)은 표만 읽으므로 38~40번 API와 따로 움직여도 됨
  */
@@ -25,7 +25,7 @@ public class NewNoticeMailRepository {
      * 메일에 넣을 새 공고 한 건 (notice 표에서 필요한 칸만)
      */
     public record NewNotice(long noticeId, String source, String title,
-                            String region, String supplyType, LocalDateTime applyStart,
+                            String region, String locations, String supplyType, LocalDateTime applyStart,
                             LocalDateTime applyEnd, boolean correction) {
 
     }
@@ -52,8 +52,12 @@ public class NewNoticeMailRepository {
      */
     public List<NewNotice> findNewNotices(LocalDateTime since) {
         return jdbcClient.sql("""
-                          SELECT n.notice_id, n.source, 
-      n.title, n.region, n.supply_type, n.apply_start_date,
+                          SELECT n.notice_id, n.source,
+      n.title, n.region,
+      (SELECT GROUP_CONCAT(DISTINCT su.location SEPARATOR ' ')
+       FROM supply_unit su
+       WHERE su.notice_id = n.notice_id AND su.location IS NOT NULL) AS locations,
+      n.supply_type, n.apply_start_date,
       n.apply_end_date, n.is_correction 
                           FROM notice n
                           WHERE n.first_seen_at >= :since
@@ -70,6 +74,7 @@ public class NewNoticeMailRepository {
                         rs.getString("source"),
                         rs.getString("title"),
                         rs.getString("region"),
+                        rs.getString("locations"),
                         rs.getString("supply_type"),
                         // 비어 있으면 null
                         rs.getObject("apply_start_date", LocalDateTime.class),

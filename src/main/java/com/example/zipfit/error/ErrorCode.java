@@ -54,7 +54,10 @@ public enum ErrorCode {
     INPUT_FIELDS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "기본 입력 항목을 불러올 수 없습니다."),
 
     // 알림 설정
-    NOTIFICATION_SETTING_NOT_FOUND(HttpStatus.NOT_FOUND, "알림 설정을 찾을 수 없습니다.");
+    NOTIFICATION_SETTING_NOT_FOUND(HttpStatus.NOT_FOUND, "알림 설정을 찾을 수 없습니다."),
+    INTEREST_NOT_FOUND(HttpStatus.NOT_FOUND, "관심 조건을 찾을 수 없습니다."),
+    INVALID_NOTIFICATION_INTEREST(HttpStatus.BAD_REQUEST, "관심 지역 또는 공급 유형 하나를 올바르게 입력해 주세요."),
+    DUPLICATE_NOTIFICATION_INTEREST(HttpStatus.CONFLICT, "이미 등록된 관심 조건입니다.");
 
     private final HttpStatus status; // 응답 HTTP 상태코드
     private final String message;    // 화면에 보이는 메시지
