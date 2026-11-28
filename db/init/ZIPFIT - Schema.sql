@@ -362,6 +362,10 @@ CREATE INDEX idx_answer_user_field ON user_answer (user_id, input_code);
 
 -- 기존 DB 갱신 시작: 이미 생성된 DB에서는 이 줄부터 파일 끝까지 실행한다.
 
+ALTER TABLE notification_interest
+    MODIFY region VARCHAR(50) NULL,
+    MODIFY supply_type VARCHAR(40) NULL;
+
 -- ============================================================
 -- ZIPFIT 프로필 입력 항목 등록 및 기존 DB 갱신
 -- ============================================================
