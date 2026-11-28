@@ -81,6 +81,15 @@ public class RefreshTokenService {
     }
 
     /**
+     * 한 회원의 리프레시 토큰을 모두 폐기 (비밀번호 변경 때)
+     * 모든 기기에서 다음 재발급이 실패해서, 새 비밀번호로 다시 로그인해야 함
+     */
+    @Transactional
+    public void revokeAll(Long userId) {
+        refreshTokenRepository.deleteByUserId(userId);
+    }
+
+    /**
      * 토큰 교체 결과 (회원 번호, 새 토큰 원문)
      */
     public record Rotation(Long userId, String newRawToken) {}
