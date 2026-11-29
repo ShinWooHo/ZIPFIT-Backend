@@ -41,14 +41,14 @@ CREATE TABLE rule_field
     PRIMARY KEY (field_code)
 ) COMMENT='조건 항목';
 
--- 회원별 관심 지역과 공급 유형 조합. ALL은 전체 범위를 나타낸다.
--- 복합 고유 키는 같은 회원의 동일한 관심 조건이 중복 등록되는 것을 막는다.
+-- 회원별 관심 지역 또는 공급 유형을 각각 저장한다. 광역 지역과 시 단위 선택값도 문자열로 저장한다.
+-- ALL은 전체 범위를 나타내며, 관심 조건이 없는 경우에도 전체 공고를 대상으로 한다.
 CREATE TABLE notification_interest
 (
     interest_id BIGINT      NOT NULL AUTO_INCREMENT   COMMENT '관심 번호',
     user_id     BIGINT      NOT NULL COMMENT '회원 번호',
-    region      VARCHAR(50) NOT NULL DEFAULT 'ALL' COMMENT '관심 지역',
-    supply_type VARCHAR(40) NOT NULL DEFAULT 'ALL' COMMENT '관심 공급 유형',
+    region      VARCHAR(50) NULL COMMENT '관심 지역',
+    supply_type VARCHAR(40) NULL COMMENT '관심 공급 유형',
     PRIMARY KEY (interest_id),
     UNIQUE KEY uk_notification_interest (user_id, region, supply_type)
 ) COMMENT='알림 관심 조건';
@@ -120,7 +120,7 @@ CREATE TABLE chat_message
 
 -- 회원에게 공통으로 적용되는 프로필 답변. 회원 번호가 기본 키이므로 회원당 한 행을 보관한다.
 -- 학업·직업은 코드 목록으로 관리한다. 무주택의 UNKNOWN은 사용자가 선택한 모름이며 NULL은 미입력이다.
--- 월소득, 자산, 차량 가액은 만원 단위로 입력받으며, DB의 문자열 컬럼은 암호화 값 보관을 위한 정의다.
+-- 월소득, 자산, 차량 가액은 원 단위로 입력받으며, DB의 문자열 컬럼은 암호화 값 보관을 위한 정의다.
 CREATE TABLE user_profile
 (
     user_id                BIGINT NOT NULL COMMENT '회원 번호',
@@ -239,7 +239,7 @@ CREATE TABLE eligibility_rule
     field_code     VARCHAR(40) NULL   COMMENT '조건 코드',
     household_size TINYINT NULL   COMMENT '가구원 수',
     value_state    VARCHAR(20) NULL   COMMENT '값 상태',
-    value_num      DECIMAL(15, 2) NULL   COMMENT '숫자 값',
+    value_num      DECIMAL(15, 2) NULL   COMMENT '숫자 값(금액은 원 단위)',
     value_text     VARCHAR(200) NULL   COMMENT '문장 값',
     income_basis   VARCHAR(50) NULL   COMMENT '소득 기준 종류',
     addon_kind     VARCHAR(20) NULL   COMMENT '가산 구분',
@@ -361,6 +361,10 @@ CREATE INDEX idx_notice_status_deadline ON notice (status, close_date);
 CREATE INDEX idx_answer_user_field ON user_answer (user_id, input_code);
 
 -- 기존 DB 갱신 시작: 이미 생성된 DB에서는 이 줄부터 파일 끝까지 실행한다.
+
+ALTER TABLE notification_interest
+    MODIFY region VARCHAR(50) NULL,
+    MODIFY supply_type VARCHAR(40) NULL;
 
 -- ============================================================
 -- ZIPFIT 프로필 입력 항목 등록 및 기존 DB 갱신
@@ -570,7 +574,7 @@ VALUES
 
 -- ------------------------------------------------------------
 -- 6. 본인 월소득
--- NUMBER: 만원 단위의 정수를 입력한다. 예를 들어 250만원은 250을 입력한다.
+-- NUMBER: 원 단위의 정수를 입력한다. 예를 들어 2,500,000원은 2500000을 입력한다.
 -- ------------------------------------------------------------
 ('MONTHLY_INCOME',
  '본인 월소득',
@@ -578,11 +582,11 @@ VALUES
  TRUE,
  '본인의 월소득을 입력해 주세요.',
  NULL,
- '만원'),
+ '원'),
 
 -- ------------------------------------------------------------
 -- 7. 총자산
--- NUMBER: 본인 명의와 세대 합산 금액을 각각 만원 단위로 입력한다.
+-- NUMBER: 본인 명의와 세대 합산 금액을 각각 원 단위로 입력한다.
 --
 -- InputFieldService에서 다음 두 하위 입력칸을 생성한다.
 -- totalAssetsSelf      : 본인 명의
@@ -596,11 +600,11 @@ VALUES
  TRUE,
  '본인 명의 및 세대 합산 총자산을 입력해 주세요.',
  NULL,
- '만원'),
+ '원'),
 
 -- ------------------------------------------------------------
 -- 8. 자동차 가액
--- NUMBER: 본인 명의와 세대 합산 금액을 각각 만원 단위로 입력한다.
+-- NUMBER: 본인 명의와 세대 합산 금액을 각각 원 단위로 입력한다.
 --
 -- InputFieldService에서 다음 두 하위 입력칸을 생성한다.
 -- carValueSelf      : 본인 명의
@@ -614,7 +618,7 @@ VALUES
  TRUE,
  '본인 명의 및 세대 합산 자동차 가액을 입력해 주세요.',
  NULL,
- '만원')
+ '원')
 
 -- ------------------------------------------------------------
 -- 중복 등록 방지
@@ -635,6 +639,8 @@ VALUES (unit);
 -- 15번 기본 판정의 조건 코드를 대응하는 프로필 입력 항목과 연결한다.
 -- 각 행은 (공고 조건 코드, 사람이 읽는 이름, 비교할 입력 항목 코드) 순서다.
 -- 공고별 실제 기준값은 eligibility_rule에 저장한다. 아래 행은 비교할 입력과 방법만 정의한다.
+-- SH 공고 추출 시 월소득, 총자산, 자동차 가액은 원 단위로 환산한 숫자를 value_num에 저장한다.
+-- 예: 표 단위가 천원이고 기준값이 3,000이면 value_num은 3000000이다.
 INSERT INTO rule_field (field_code, label, input_code) VALUES
     -- 생년월일에서 모집공고일 기준 만 나이를 계산한다. MIN은 이상, MAX는 이하다.
     ('AGE_MIN', '만 나이 하한', 'BIRTH_DATE'),
@@ -642,7 +648,7 @@ INSERT INTO rule_field (field_code, label, input_code) VALUES
     -- 프로필의 가구원 수를 공고의 최소 또는 최대 인원과 비교한다.
     ('HOUSEHOLD_SIZE_MIN', '가구원 수 하한', 'HOUSEHOLD_SIZE'),
     ('HOUSEHOLD_SIZE_MAX', '가구원 수 상한', 'HOUSEHOLD_SIZE'),
-    -- 프로필의 본인 월소득과 공고의 본인 월소득 상한을 만원 단위로 비교한다.
+    -- 프로필의 본인 월소득과 공고의 본인 월소득 상한을 원 단위로 비교한다.
     ('MONTHLY_INCOME_MAX', '본인 월소득 상한', 'MONTHLY_INCOME'),
     -- 한 입력 항목 안의 본인 명의 금액과 세대 합산 금액 중 조건 코드에 맞는 값을 꺼낸다.
     ('TOTAL_ASSETS_SELF_MAX', '본인 총자산 상한', 'TOTAL_ASSETS'),

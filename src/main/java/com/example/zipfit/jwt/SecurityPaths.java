@@ -16,6 +16,7 @@ public final class SecurityPaths {
             "/api/health",
             "/error",
             "/common/**",
+            "/regions",
     };
 
     /**

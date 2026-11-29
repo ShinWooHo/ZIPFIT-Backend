@@ -25,12 +25,15 @@ public enum SuccessCode {
     NOTICE_DETAIL_FETCHED(HttpStatus.OK, "공고 상세를 조회했습니다."),
     NOTICE_RULES_FETCHED(HttpStatus.OK, "공고 자격 조건을 조회했습니다."),
     NOTICE_REGION_COUNTS_FETCHED(HttpStatus.OK, "지역별 공고 수를 조회했습니다."),
+    REGIONS_FETCHED(HttpStatus.OK, "지역 목록을 조회했습니다."),
 
     // 회원
     SIGNUP_SUCCESS(HttpStatus.CREATED, "회원가입이 완료되었습니다."),
     EMAIL_AVAILABLE(HttpStatus.OK, "사용할 수 있는 이메일 입니다."),
     LOGIN_SUCCESS(HttpStatus.OK, "로그인 됐습니다."),
     LOGOUT_SUCCESS(HttpStatus.OK, "로그아웃 됐습니다."),
+    MY_ACCOUNT_FETCHED(HttpStatus.OK, "계정 정보를 조회했습니다."),
+    PASSWORD_CHANGED(HttpStatus.OK, "비밀번호를 변경했습니다. 다시 로그인해 주세요."),
 
     // 토큰
     TOKEN_REFRESHED(HttpStatus.OK, "토큰이 재발급되었습니다."),
@@ -49,10 +52,14 @@ public enum SuccessCode {
     // 알림 설정
     NOTIFICATION_SETTING_FETCHED(HttpStatus.OK, "알림 설정을 조회했습니다."),
     NOTIFICATION_SETTING_UPDATED(HttpStatus.OK, "알림 설정이 수정되었습니다."),
+    INTERESTS_FETCHED(HttpStatus.OK, "관심 조건을 조회했습니다."),
+    INTEREST_REGISTERED(HttpStatus.CREATED, "관심 조건을 등록했습니다."),
+    INTEREST_DELETED(HttpStatus.OK, "관심 조건을 삭제했습니다."),
 
     // 내 추가 정보
     PROFILE_FETCHED(HttpStatus.OK, "추가 정보 조회 성공"),
     PROFILE_SAVED(HttpStatus.OK, "추가 정보를 저장했습니다."),
+    MY_ACCOUNT_UPDATED(HttpStatus.OK, "계정 정보를 수정했습니다."),
 
     // 회원 탈퇴
     WITHDRAW_SUCCESS(HttpStatus.OK, "회원 탈퇴가 완료되었습니다.");

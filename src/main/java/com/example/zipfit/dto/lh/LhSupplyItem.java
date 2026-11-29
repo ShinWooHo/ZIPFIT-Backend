@@ -16,6 +16,9 @@ public record LhSupplyItem(
         String houseType, // 주택형
 
         @JsonProperty("NOW_HSH_CNT")
-        String supplyCount // 이번 공급 세대수(글자로 받아서 저장할때 변환)
+        String supplyCount, // 이번 공급 세대수(글자로 받아서 저장할때 변환)
+
+        @JsonProperty("LGDN_DTL_ADR")
+        String location // 소재지
 ) {
 }

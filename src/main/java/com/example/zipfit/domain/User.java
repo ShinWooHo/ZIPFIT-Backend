@@ -96,6 +96,23 @@ public class User {
     }
 
     /**
+     * 계정 정보 수정 (my 화면). 이메일 · 권한은 못 바꿈
+     * 혼인일 정리(기혼이 아니면 null)는 UserService에서 해서 넘겨줌
+     */
+    public void updateAccount(String name, MaritalStatus maritalStatus, LocalDate marriageDate) {
+        this.name = name;
+        this.maritalStatus = maritalStatus;
+        this.marriageDate = marriageDate;
+    }
+
+    /**
+     * 비밀번호 변경. 원문이 아니라 BCrypt로 암호화된 값을 받음
+     */
+    public void changePassword(String newPasswordHash) {
+        this.passwordHash = newPasswordHash;
+    }
+
+    /**
      * 챗봇 동의 관련 메소드
      * 챗봇 이용 동의. 동의한 시각을 기록하고, 철회 전까지 계속 유지
      */

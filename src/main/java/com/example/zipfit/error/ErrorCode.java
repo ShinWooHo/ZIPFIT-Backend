@@ -39,6 +39,8 @@ public enum ErrorCode {
     // 회원 (인증·회원가입 내 정보)
     MARRIAGE_DATE_REQUIRED(HttpStatus.BAD_REQUEST, "기혼이면 혼인일을 입력해 주세요."),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일 입니다."),
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원 정보를 찾을 수 없습니다."),
+    CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다."),
 
     // 인증
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
@@ -52,7 +54,10 @@ public enum ErrorCode {
     INPUT_FIELDS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "기본 입력 항목을 불러올 수 없습니다."),
 
     // 알림 설정
-    NOTIFICATION_SETTING_NOT_FOUND(HttpStatus.NOT_FOUND, "알림 설정을 찾을 수 없습니다.");
+    NOTIFICATION_SETTING_NOT_FOUND(HttpStatus.NOT_FOUND, "알림 설정을 찾을 수 없습니다."),
+    INTEREST_NOT_FOUND(HttpStatus.NOT_FOUND, "관심 조건을 찾을 수 없습니다."),
+    INVALID_NOTIFICATION_INTEREST(HttpStatus.BAD_REQUEST, "관심 지역 또는 공급 유형 하나를 올바르게 입력해 주세요."),
+    DUPLICATE_NOTIFICATION_INTEREST(HttpStatus.CONFLICT, "이미 등록된 관심 조건입니다.");
 
     private final HttpStatus status; // 응답 HTTP 상태코드
     private final String message;    // 화면에 보이는 메시지

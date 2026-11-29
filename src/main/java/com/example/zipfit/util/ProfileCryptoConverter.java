@@ -32,6 +32,7 @@ public class ProfileCryptoConverter implements AttributeConverter<Long, String> 
     private static final int IV_BYTES = 12;
     // 위·변조 확인용 태그 길이
     private static final int TAG_BITS = 128;
+    private static final String WON_PREFIX = "KRW:";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     // 환경변수가 없으면 null
@@ -63,7 +64,7 @@ public class ProfileCryptoConverter implements AttributeConverter<Long, String> 
             RANDOM.nextBytes(iv);
             Cipher cipher = Cipher.getInstance(ALGORITHM);
             cipher.init(Cipher.ENCRYPT_MODE, requireKey(), new GCMParameterSpec(TAG_BITS, iv));
-            byte[] encrypted = cipher.doFinal(String.valueOf(value).getBytes(StandardCharsets.UTF_8));
+            byte[] encrypted = cipher.doFinal((WON_PREFIX + value).getBytes(StandardCharsets.UTF_8));
             byte[] ivAndEncrypted = ByteBuffer.allocate(IV_BYTES + encrypted.length).put(iv).put(encrypted).array();
             return Base64.getEncoder().encodeToString(ivAndEncrypted);
         } catch (GeneralSecurityException e) {
@@ -84,8 +85,13 @@ public class ProfileCryptoConverter implements AttributeConverter<Long, String> 
             Cipher cipher = Cipher.getInstance(ALGORITHM);
             cipher.init(Cipher.DECRYPT_MODE, requireKey(), new GCMParameterSpec(TAG_BITS, ivAndEncrypted, 0, IV_BYTES));
             byte[] plain = cipher.doFinal(ivAndEncrypted, IV_BYTES, ivAndEncrypted.length - IV_BYTES);
-            return Long.valueOf(new String(plain, StandardCharsets.UTF_8));
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
+            String amount = new String(plain, StandardCharsets.UTF_8);
+            if (amount.startsWith(WON_PREFIX)) {
+                return Long.valueOf(amount.substring(WON_PREFIX.length()));
+            }
+            // 단위 표기가 없는 기존 프로필은 만원 단위로 저장되었다.
+            return Math.multiplyExact(Long.parseLong(amount), 10_000L);
+        } catch (GeneralSecurityException | IllegalArgumentException | ArithmeticException e) {
             // 키가 바뀌었거나 DB 값이 깨진 경우
             throw new IllegalStateException("추가 정보를 복호화하지 못했습니다. 암호화 키를 확인해 주세요.", e);
         }

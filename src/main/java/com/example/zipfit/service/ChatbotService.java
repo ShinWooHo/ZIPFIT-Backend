@@ -7,6 +7,7 @@ import com.example.zipfit.dto.chatbot.ChatbotResponse.GuideLink;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.ChatbotRepository;
+import com.example.zipfit.repository.NoticeRepository;
 import com.example.zipfit.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,6 +30,7 @@ public class ChatbotService {
     private final JudgmentService judgmentService;
     private final ChatbotRepository chatbotRepository;
     private final UserRepository userRepository;
+    private final NoticeRepository noticeRepository;
     private final ClaudeApiClient claude;
 
     public ChatbotResponse sendMessage(long userId, ChatbotRequest request) {
@@ -58,6 +60,12 @@ public class ChatbotService {
             context.put("judgment", evidence.evaluation().judgment());
             context.put("conditions", evidence.evaluation().conditions());
             context.put("verifiedRules", evidence.verifiedRules());
+            noticeRepository.findById(noticeId).ifPresent(notice -> {
+                var application = new LinkedHashMap<String, String>();
+                application.put("method", notice.getApplyMethod());
+                application.put("noticeUrl", notice.getDetailUrl());
+                context.put("application", application);
+            });
         }
         if (session != null) {
             // 최근 대화는 후속 질문의 맥락으로 전달하고, 현재 판정 근거는 이번 요청에서 새로 계산한다.

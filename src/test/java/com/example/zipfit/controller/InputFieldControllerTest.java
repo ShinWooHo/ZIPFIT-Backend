@@ -107,9 +107,9 @@ class InputFieldControllerTest {
         mvc.perform(get("/input-fields"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[4].unit").value("명"))
-                .andExpect(jsonPath("$.data[5].unit").value("만원"))
-                .andExpect(jsonPath("$.data[6].unit").value("만원"))
-                .andExpect(jsonPath("$.data[7].unit").value("만원"));
+                .andExpect(jsonPath("$.data[5].unit").value("원"))
+                .andExpect(jsonPath("$.data[6].unit").value("원"))
+                .andExpect(jsonPath("$.data[7].unit").value("원"));
     }
 
     // 실패 테스트에서 공통으로 확인할 응답을 한곳에 모아요.

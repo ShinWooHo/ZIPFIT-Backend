@@ -8,8 +8,10 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.zipfit.dto.lh.LhNoticeItem;
@@ -168,8 +170,10 @@ public class NoticeCollectService {
     public void collectSupply(Long noticeId) {
         Notice notice = noticeRepository.findById(noticeId).orElseThrow();
 
-        // 이미 저장한 공고면 건너뜀 (공급 줄에는 고유 키가 없어서 공고 단위로 막음)
-        if (supplyUnitRepository.existsByNotice(notice)) {
+        List<SupplyUnit> existingUnits = supplyUnitRepository.findByNoticeIdOrderByIdAsc(noticeId);
+        boolean needsLocationBackfill = existingUnits.stream()
+                .anyMatch(unit -> unit.getLocation() == null || unit.getLocation().isBlank());
+        if (!existingUnits.isEmpty() && !needsLocationBackfill) {
             return;
         }
 
@@ -178,13 +182,33 @@ public class NoticeCollectService {
                 notice.getUppAisTpCd(), notice.getAisTpCd());
         List<LhSupplyItem> items = lhApiClient.parseBlock(body, "dsList01", LhSupplyItem.class);
 
-        for (LhSupplyItem item : items) {
-            supplyUnitRepository.save(SupplyUnit.builder()
-                    .notice(notice)
-                    .complexName(item.complexName())
-                    .houseType(item.houseType())
-                    .supplyCount(toInt(item.supplyCount()))
-                    .build());
+        if (existingUnits.isEmpty()) {
+            for (LhSupplyItem item : items) {
+                supplyUnitRepository.save(SupplyUnit.builder()
+                        .notice(notice)
+                        .complexName(item.complexName())
+                        .houseType(item.houseType())
+                        .supplyCount(toInt(item.supplyCount()))
+                        .location(item.location())
+                        .build());
+            }
+        } else {
+            List<SupplyUnit> unmatchedUnits = new ArrayList<>(existingUnits);
+            for (LhSupplyItem item : items) {
+                if (item.location() == null || item.location().isBlank()) {
+                    continue;
+                }
+                SupplyUnit unit = unmatchedUnits.stream()
+                        .filter(existing -> Objects.equals(existing.getComplexName(), item.complexName())
+                                && Objects.equals(existing.getHouseType(), item.houseType())
+                                && (existing.getLocation() == null || existing.getLocation().isBlank()))
+                        .findFirst()
+                        .orElse(null);
+                if (unit != null) {
+                    unit.updateLocation(item.location());
+                    unmatchedUnits.remove(unit);
+                }
+            }
         }
         System.out.println("===== 공급정보 저장: " + items.size() + "줄 =====");
     }
