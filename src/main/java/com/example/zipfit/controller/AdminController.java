@@ -33,10 +33,12 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     private final NoticeFileRepository noticeFileRepository; // 등록된 SH 공고와 PDF 정보를 읽음
     private final NoticeRepository noticeRepository;
 
+    // 검수 목록에는 추출에 실패했거나 자동 검증을 통과하지 못한 공고가 표시된다.
     @GetMapping("/reviews")
     public ResponseEntity<ApiResponse<ReviewPage>> listReviews(
             @RequestParam(defaultValue = "0") @Min(0) int page
     ) {
+        // 첫 페이지는 0번이며, 한 페이지에 최대 10건을 조회한다.
         Slice<ReviewItem> notices = noticeRepository.findByExtractStatusOrderByIdDesc(
                 NoticeExtractStatus.REVIEW_REQUIRED, PageRequest.of(page, 10)
         ).map(notice -> new ReviewItem(
@@ -72,6 +74,7 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
 
     public record UploadResponse(Long noticeId) {} // 응답 data에 담길 공고 번호
     public record ShNoticePage(List<RegisteredShNotice> items, boolean hasNext) {} // 화면의 목록과 페이지 이동에 필요한 응답
+    // hasNext는 다음 페이지에 조회할 검수 대상이 있는지 나타낸다.
     public record ReviewPage(List<ReviewItem> items, boolean hasNext) {}
     public record ReviewItem(Long noticeId, String title, String source, String supplyType,
                              LocalDateTime postDate, NoticeExtractStatus extractStatus) {}
