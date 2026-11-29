@@ -1,5 +1,6 @@
 package com.example.zipfit.service;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -41,7 +42,12 @@ class NewNoticeMailServiceTest { // 41번 새 공고 알림: 관심 조건 맞�
     private NewNoticeMailService service;
 
     private static NewNotice notice(long id, String region, String supplyType) {
-        return new NewNotice(id, "LH", "테스트 공고 " + id, region, supplyType,
+        return new NewNotice(id, "LH", "테스트 공고 " + id, region, null, supplyType,
+                LocalDateTime.of(2026, 12, 1, 0, 0), LocalDateTime.of(2026, 12, 5, 0, 0), false);
+    }
+
+    private static NewNotice notice(long id, String region, String locations, String supplyType) {
+        return new NewNotice(id, "LH", "테스트 공고 " + id, region, locations, supplyType,
                 LocalDateTime.of(2026, 12, 1, 0, 0), LocalDateTime.of(2026, 12, 5, 0, 0), false);
     }
 
@@ -58,61 +64,98 @@ class NewNoticeMailServiceTest { // 41번 새 공고 알림: 관심 조건 맞�
     }
 
     @Test
-    void 관심_조건이_없으면_모든_새_공고를_알린다() {
-        assertTrue(NewNoticeMailService.matches(notice(1, "서울특별시", "행복주택"), List.of()));
+    void 관심_조건이_없으면_공고를_알리지_않는다() {
+        assertFalse(NewNoticeMailService.matches(notice(1, "서울특별시", "행복주택"), List.of()));
+    }
+
+    @Test
+    void 전체를_선택한_경우에만_모든_공고가_매칭된다() {
+        assertTrue(NewNoticeMailService.matches(notice(1, null, null),
+                List.of(interest(7, "ALL", null), interest(7, null, "ALL"))));
     }
 
     @Test
     void 지역은_서울과_서울특별시를_같은_것으로_본다() {
-        var seoul = List.of(interest(7, "서울", "ALL"));
+        var seoul = List.of(interest(7, "서울", null));
         assertTrue(NewNoticeMailService.matches(notice(1, "서울특별시", "행복주택"), seoul));
         assertFalse(NewNoticeMailService.matches(notice(2, "부산광역시", "행복주택"), seoul));
         assertTrue(NewNoticeMailService.matches(notice(3, "서울", "행복주택"),
-                List.of(interest(7, "서울특별시", "ALL"))));
+                List.of(interest(7, "서울특별시", null))));
+    }
+
+    @Test
+    void 도_전체_선택은_시_목록에_없는_군도_포함한다() {
+        var gangwon = List.of(interest(7, "강원", null));
+
+        assertTrue(NewNoticeMailService.matches(notice(1, "강원특별자치도 홍천군", "행복주택"), gangwon));
+        assertTrue(NewNoticeMailService.matches(notice(2, "전북특별자치도 정읍시", "행복주택"),
+                List.of(interest(7, "전북", null))));
+    }
+
+    @Test
+    void 시_선택은_상세_소재지에_시가_포함될_때만_매칭한다() {
+        var suwon = List.of(interest(7, "수원시", null));
+
+        assertTrue(NewNoticeMailService.matches(
+                notice(1, "경기도", "경기도 수원시 팔달구", "행복주택"), suwon));
+        assertFalse(NewNoticeMailService.matches(
+                notice(2, "경기도", "경기도 성남시 분당구", "행복주택"), suwon));
+    }
+
+    @Test
+    void 광주_광역시와_경기도_광주시를_서로_다른_지역으로_본다() {
+        assertTrue(NewNoticeMailService.matches(notice(1, "광주광역시", "행복주택"),
+                List.of(interest(7, "광주", null))));
+        assertFalse(NewNoticeMailService.matches(notice(2, "경기도 광주시", "행복주택"),
+                List.of(interest(7, "광주", null))));
+        assertTrue(NewNoticeMailService.matches(notice(3, "경기도", "경기도 광주시", "행복주택"),
+                List.of(interest(7, "광주시", null))));
     }
 
     @Test
     void 지역과_유형이_둘_다_맞아야_한다() {
-        var interests = List.of(interest(7, "경기", "국민임대"));
+        var interests = List.of(interest(7, "경기", null), interest(7, null, "국민임대"));
         assertTrue(NewNoticeMailService.matches(notice(1, "경기도", "국민임대"), interests));
         assertFalse(NewNoticeMailService.matches(notice(2, "경기도", "행복주택"), interests));
     }
 
     @Test
-    void 관심_조건_여러_줄_중_하나만_맞아도_알린다() {
-        var interests = List.of(interest(7, "서울", "ALL"), interest(7, "ALL", "행복주택"));
-        assertTrue(NewNoticeMailService.matches(notice(1, "부산광역시", "행복주택"), interests));
+    void 지역과_유형을_각각_고른_경우_두_필터를_모두_통과해야_알린다() {
+        var interests = List.of(interest(7, "서울", null), interest(7, null, "행복주택"));
+        assertTrue(NewNoticeMailService.matches(notice(1, "서울특별시", "행복주택"), interests));
+        assertFalse(NewNoticeMailService.matches(notice(2, "부산광역시", "행복주택"), interests));
+        assertFalse(NewNoticeMailService.matches(notice(3, "서울특별시", "국민임대"), interests));
     }
 
     @Test
     void 지역이_비어_있는_공고는_전체를_고른_사람에게만_간다() {
-        assertFalse(NewNoticeMailService.matches(notice(1, null, null), List.of(interest(7, "서울", "ALL"))));
-        assertTrue(NewNoticeMailService.matches(notice(1, null, null), List.of(interest(7, "ALL", "ALL"))));
+        assertFalse(NewNoticeMailService.matches(notice(1, null, null), List.of(interest(7, "서울", null))));
+        assertTrue(NewNoticeMailService.matches(notice(1, null, null), List.of(interest(7, "ALL", null))));
     }
 
     @Test
-    void 회원마다_메일_한_통으로_묶어_보내고_기록한다() {
+    void 관심_조건이_있는_회원에게만_매칭된_공고를_보낸다() {
         when(repository.findNewNotices(NOW.minusHours(24)))
                 .thenReturn(List.of(notice(1, "서울특별시", "행복주택"), notice(2, "부산광역시", "국민임대")));
-        when(repository.findInterests()).thenReturn(List.of(interest(7, "서울", "ALL")));
+        when(repository.findInterests()).thenReturn(List.of(interest(7, "서울", null)));
         when(repository.findRecipients()).thenReturn(List.of(new Recipient(7, "a@example.com"),
                 new Recipient(8, "b@example.com")));
         when(repository.findSentNoticeIds(anyLong(), anyString(), anyList())).thenReturn(Set.of());
 
-        assertEquals(2, service.run(NOW));
+        assertEquals(1, service.run(NOW));
 
         ArgumentCaptor<SimpleMailMessage> mails = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender, times(2)).send(mails.capture());
+        verify(mailSender).send(mails.capture());
+        assertArrayEquals(new String[]{"a@example.com"}, mails.getValue().getTo());
         assertEquals("[집핏] 관심 조건에 맞는 새 공고 1건", mails.getAllValues().get(0).getSubject()); // 7번: 서울만
-        assertEquals("[집핏] 관심 조건에 맞는 새 공고 2건", mails.getAllValues().get(1).getSubject()); // 8번: 관심 조건 없음 → 전부
         verify(repository).insertSentLogs(7, TYPE, List.of(1L), NOW);
-        verify(repository).insertSentLogs(8, TYPE, List.of(1L, 2L), NOW);
+        verify(repository, never()).insertSentLogs(eq(8L), anyString(), anyList(), any());
     }
 
     @Test
     void 이미_보낸_공고는_다시_보내지_않는다() {
         when(repository.findNewNotices(any())).thenReturn(List.of(notice(1, "서울특별시", "행복주택")));
-        when(repository.findInterests()).thenReturn(List.of());
+        when(repository.findInterests()).thenReturn(List.of(interest(7, "서울", null)));
         when(repository.findRecipients()).thenReturn(List.of(new Recipient(7, "a@example.com")));
         when(repository.findSentNoticeIds(7, TYPE, List.of(1L))).thenReturn(Set.of(1L));
 
@@ -124,7 +167,7 @@ class NewNoticeMailServiceTest { // 41번 새 공고 알림: 관심 조건 맞�
     @Test
     void 보내기에_실패하면_기록하지_않아_다음에_다시_보낸다() {
         when(repository.findNewNotices(any())).thenReturn(List.of(notice(1, "서울특별시", "행복주택")));
-        when(repository.findInterests()).thenReturn(List.of());
+        when(repository.findInterests()).thenReturn(List.of(interest(7, "서울", null)));
         when(repository.findRecipients()).thenReturn(List.of(new Recipient(7, "a@example.com")));
         when(repository.findSentNoticeIds(anyLong(), anyString(), anyList())).thenReturn(Set.of());
         doThrow(new MailSendException("연결 실패")).when(mailSender).send(any(SimpleMailMessage.class));
@@ -152,7 +195,8 @@ class NewNoticeMailServiceTest { // 41번 새 공고 알림: 관심 조건 맞�
 
     @Test
     void 본문에_공고_정보와_집핏_상세_링크를_넣는다() {
-        var correction = new NewNotice(5, "SH", "신혼부부 매입임대", "서울특별시", null, null, null, true);
+        var correction = new NewNotice(5, "SH", "신혼부부 매입임대", "서울특별시", null, null,
+                null, null, true);
         String body = NewNoticeMailService.body(List.of(notice(1, "서울특별시", "행복주택"), correction),
                 "http://localhost:5173");
 

@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import com.example.zipfit.config.NewNoticeMailProperties;
 import com.example.zipfit.constant.NotificationType;
+import com.example.zipfit.constant.RegionCatalog;
 import com.example.zipfit.repository.NewNoticeMailRepository;
 import com.example.zipfit.repository.NewNoticeMailRepository.Interest;
 import com.example.zipfit.repository.NewNoticeMailRepository.NewNotice;
@@ -108,13 +109,35 @@ public class NewNoticeMailService {
         return sent;
     }
 
-    /** 관심 조건이 하나도 없으면 모든 새 공고를 알림, 있으면 하나라도 맞으면 알림 */
+    /** 관심 지역과 유형을 각각 OR로 비교하고, 지역 조건과 유형 조건은 모두 충족해야 알림 */
     static boolean matches(NewNotice notice, List<Interest> interests) {
-        if (interests.isEmpty()) {
-            return true;
+        boolean hasAnyCondition = interests.stream().anyMatch(interest ->
+                hasValue(interest.region()) || hasValue(interest.supplyType()));
+        if (!hasAnyCondition) {
+            return false;
         }
-        return interests.stream().anyMatch(i ->
-                fits(i.region(), notice.region()) && fits(i.supplyType(), notice.supplyType()));
+        List<String> regions = interests.stream()
+                .map(Interest::region)
+                .filter(NewNoticeMailService::hasValue)
+                .toList();
+        List<String> supplyTypes = interests.stream()
+                .map(Interest::supplyType)
+                .filter(NewNoticeMailService::hasValue)
+                .toList();
+        boolean matchesRegion = regions.isEmpty() || regions.stream()
+                .anyMatch(region -> isAll(region)
+                        || RegionCatalog.matches(region, notice.region(), notice.locations()));
+        boolean matchesSupplyType = supplyTypes.isEmpty() || supplyTypes.stream()
+                .anyMatch(supplyType -> isAll(supplyType) || fits(supplyType, notice.supplyType()));
+        return matchesRegion && matchesSupplyType;
+    }
+
+    private static boolean hasValue(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private static boolean isAll(String value) {
+        return "ALL".equalsIgnoreCase(value.strip());
     }
 
     /**

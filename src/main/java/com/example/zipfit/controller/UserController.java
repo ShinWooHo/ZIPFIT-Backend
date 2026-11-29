@@ -3,6 +3,8 @@ package com.example.zipfit.controller;
 import com.example.zipfit.dto.ApiResponse;
 import com.example.zipfit.constant.SuccessCode;
 import com.example.zipfit.dto.notification.UpdateNotificationSettingRequestDto;
+import com.example.zipfit.dto.notification.NotificationInterestRequestDto;
+import com.example.zipfit.dto.notification.NotificationInterestResponseDto;
 import com.example.zipfit.dto.user.ChangePasswordRequestDto;
 import com.example.zipfit.dto.user.MyAccountResponseDto;
 import com.example.zipfit.dto.user.ProfileDataDto;
@@ -18,6 +20,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
 
 /**
  * 회원 전용 API (로그인 필요)
@@ -133,5 +136,29 @@ public class UserController {
                 SuccessCode.NOTIFICATION_SETTING_UPDATED,
                 userService.updateNotificationSetting(principal.userId(), request)
         );
+    }
+
+    @GetMapping("/me/notification-interests")
+    public ResponseEntity<ApiResponse<List<NotificationInterestResponseDto>>> getInterests(
+            @AuthenticationPrincipal JwtPrincipal principal) {
+        return ResponseUtil.success(SuccessCode.INTERESTS_FETCHED, userService.getInterests(principal.userId()));
+    }
+
+    @PostMapping("/me/notification-interests")
+    public ResponseEntity<ApiResponse<NotificationInterestResponseDto>> registerInterest(
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @RequestBody NotificationInterestRequestDto request) {
+        return ResponseUtil.success(
+                SuccessCode.INTEREST_REGISTERED,
+                userService.registerInterest(principal.userId(), request)
+        );
+    }
+
+    @DeleteMapping("/me/notification-interests/{interestId}")
+    public ResponseEntity<ApiResponse<Void>> deleteInterest(
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @PathVariable Long interestId) {
+        userService.deleteInterest(principal.userId(), interestId);
+        return ResponseUtil.success(SuccessCode.INTEREST_DELETED);
     }
 }

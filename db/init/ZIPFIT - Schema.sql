@@ -41,14 +41,14 @@ CREATE TABLE rule_field
     PRIMARY KEY (field_code)
 ) COMMENT='조건 항목';
 
--- 회원별 관심 지역과 공급 유형 조합. ALL은 전체 범위를 나타낸다.
--- 복합 고유 키는 같은 회원의 동일한 관심 조건이 중복 등록되는 것을 막는다.
+-- 회원별 관심 지역 또는 공급 유형을 각각 저장한다. 광역 지역과 시 단위 선택값도 문자열로 저장한다.
+-- ALL은 전체 범위를 나타내며, 관심 조건이 없는 경우에도 전체 공고를 대상으로 한다.
 CREATE TABLE notification_interest
 (
     interest_id BIGINT      NOT NULL AUTO_INCREMENT   COMMENT '관심 번호',
     user_id     BIGINT      NOT NULL COMMENT '회원 번호',
-    region      VARCHAR(50) NOT NULL DEFAULT 'ALL' COMMENT '관심 지역',
-    supply_type VARCHAR(40) NOT NULL DEFAULT 'ALL' COMMENT '관심 공급 유형',
+    region      VARCHAR(50) NULL COMMENT '관심 지역',
+    supply_type VARCHAR(40) NULL COMMENT '관심 공급 유형',
     PRIMARY KEY (interest_id),
     UNIQUE KEY uk_notification_interest (user_id, region, supply_type)
 ) COMMENT='알림 관심 조건';
@@ -361,6 +361,10 @@ CREATE INDEX idx_notice_status_deadline ON notice (status, close_date);
 CREATE INDEX idx_answer_user_field ON user_answer (user_id, input_code);
 
 -- 기존 DB 갱신 시작: 이미 생성된 DB에서는 이 줄부터 파일 끝까지 실행한다.
+
+ALTER TABLE notification_interest
+    MODIFY region VARCHAR(50) NULL,
+    MODIFY supply_type VARCHAR(40) NULL;
 
 -- ============================================================
 -- ZIPFIT 프로필 입력 항목 등록 및 기존 DB 갱신

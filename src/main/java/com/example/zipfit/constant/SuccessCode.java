@@ -23,6 +23,7 @@ public enum SuccessCode {
     SH_NOTICES_FETCHED(HttpStatus.OK, "등록한 SH 공고를 조회했습니다."), // 등록 내역 조회에 성공하면 HTTP 200을 반환
     NOTICE_LIST_FETCHED(HttpStatus.OK, "공고 목록을 조회했습니다."),
     NOTICE_DETAIL_FETCHED(HttpStatus.OK, "공고 상세를 조회했습니다."),
+    REGIONS_FETCHED(HttpStatus.OK, "지역 목록을 조회했습니다."),
 
     // 회원
     SIGNUP_SUCCESS(HttpStatus.CREATED, "회원가입이 완료되었습니다."),
@@ -49,6 +50,9 @@ public enum SuccessCode {
     // 알림 설정
     NOTIFICATION_SETTING_FETCHED(HttpStatus.OK, "알림 설정을 조회했습니다."),
     NOTIFICATION_SETTING_UPDATED(HttpStatus.OK, "알림 설정이 수정되었습니다."),
+    INTERESTS_FETCHED(HttpStatus.OK, "관심 조건을 조회했습니다."),
+    INTEREST_REGISTERED(HttpStatus.CREATED, "관심 조건을 등록했습니다."),
+    INTEREST_DELETED(HttpStatus.OK, "관심 조건을 삭제했습니다."),
 
     // 내 추가 정보
     PROFILE_FETCHED(HttpStatus.OK, "추가 정보 조회 성공"),

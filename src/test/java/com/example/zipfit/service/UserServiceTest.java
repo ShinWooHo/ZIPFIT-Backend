@@ -3,6 +3,7 @@ package com.example.zipfit.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -10,15 +11,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import com.example.zipfit.constant.MaritalStatus;
+import com.example.zipfit.domain.NotificationInterest;
 import com.example.zipfit.domain.User;
+import com.example.zipfit.dto.notification.NotificationInterestRequestDto;
 import com.example.zipfit.dto.user.ChangePasswordRequestDto;
 import com.example.zipfit.dto.user.MyAccountResponseDto;
 import com.example.zipfit.dto.user.UpdateMyAccountRequestDto;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
+import com.example.zipfit.repository.NotificationInterestRepository;
 import com.example.zipfit.repository.NotificationSettingRepository;
 import com.example.zipfit.repository.UserRepository;
 
@@ -29,6 +34,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class UserServiceTest { // 내 계정 정보 조회 · 수정 · 비밀번호 변경 (DB 없이 가짜 객체로)
 
     private UserRepository userRepository;
+    private NotificationInterestRepository notificationInterestRepository;
     private PasswordEncoder passwordEncoder;
     private RefreshTokenService refreshTokenService;
     private UserService userService;
@@ -36,10 +42,11 @@ class UserServiceTest { // 내 계정 정보 조회 · 수정 · 비밀번호 �
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
+        notificationInterestRepository = mock(NotificationInterestRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
         refreshTokenService = mock(RefreshTokenService.class);
         userService = new UserService(userRepository, passwordEncoder,
-                mock(NotificationSettingRepository.class), refreshTokenService);
+                notificationInterestRepository, mock(NotificationSettingRepository.class), refreshTokenService);
     }
 
     // 테스트용 회원 (비밀번호 해시는 '옛 해시')
@@ -156,5 +163,42 @@ class UserServiceTest { // 내 계정 정보 조회 · 수정 · 비밀번호 �
         assertEquals(ErrorCode.CURRENT_PASSWORD_MISMATCH, failure.getErrorCode());
         assertEquals("옛 해시", saved.getPasswordHash());
         verify(refreshTokenService, never()).revokeAll(anyLong());
+    }
+
+    @Test
+    void 관심_지역을_표준_지역명으로_저장한다() {
+        when(notificationInterestRepository.findByUserId(7L)).thenReturn(List.of());
+        when(notificationInterestRepository.save(any(NotificationInterest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var result = userService.registerInterest(7L, new NotificationInterestRequestDto("경기도", null));
+
+        assertEquals("경기", result.region());
+        assertNull(result.supplyType());
+    }
+
+    @Test
+    void 전체_지역_선택값은_ALL로_저장하고_공급_유형은_화면_값을_유지한다() {
+        when(notificationInterestRepository.findByUserId(7L)).thenReturn(List.of());
+        when(notificationInterestRepository.save(any(NotificationInterest.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        var region = userService.registerInterest(7L, new NotificationInterestRequestDto("ALL", null));
+        var supplyType = userService.registerInterest(7L,
+                new NotificationInterestRequestDto(null, "  국민임대  "));
+
+        assertEquals("ALL", region.region());
+        assertNull(region.supplyType());
+        assertNull(supplyType.region());
+        assertEquals("국민임대", supplyType.supplyType());
+    }
+
+    @Test
+    void 지역과_유형을_동시에_보내면_관심_조건_오류를_반환한다() {
+        BusinessException failure = assertThrows(BusinessException.class,
+                () -> userService.registerInterest(7L, new NotificationInterestRequestDto("경기", "행복주택")));
+
+        assertEquals(ErrorCode.INVALID_NOTIFICATION_INTEREST, failure.getErrorCode());
+        verify(notificationInterestRepository, never()).save(any(NotificationInterest.class));
     }
 }

@@ -1,15 +1,20 @@
 package com.example.zipfit.service;
 
 import com.example.zipfit.dto.notification.UpdateNotificationSettingRequestDto;
+import com.example.zipfit.dto.notification.NotificationInterestRequestDto;
+import com.example.zipfit.dto.notification.NotificationInterestResponseDto;
 import com.example.zipfit.dto.user.ChangePasswordRequestDto;
 import com.example.zipfit.dto.user.MyAccountResponseDto;
 import com.example.zipfit.dto.user.UpdateMyAccountRequestDto;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.dto.auth.SignupRequestDto;
+import com.example.zipfit.domain.NotificationInterest;
 import com.example.zipfit.domain.NotificationSetting;
 import com.example.zipfit.domain.User;
 import com.example.zipfit.constant.MaritalStatus;
+import com.example.zipfit.constant.RegionCatalog;
+import com.example.zipfit.repository.NotificationInterestRepository;
 import com.example.zipfit.repository.NotificationSettingRepository;
 import com.example.zipfit.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * 회원 관련 로직
@@ -32,6 +39,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder; // 비밀번호 암호화
+    private final NotificationInterestRepository notificationInterestRepository;
     private final NotificationSettingRepository notificationSettingRepository;
     private final RefreshTokenService refreshTokenService;
 
@@ -185,6 +193,54 @@ public class UserService {
         if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
+    }
+
+    public List<NotificationInterestResponseDto> getInterests(Long userId) {
+        return notificationInterestRepository.findByUserId(userId).stream()
+                .map(interest -> new NotificationInterestResponseDto(
+                        interest.getInterestId(), interest.getRegion(), interest.getSupplyType()))
+                .toList();
+    }
+
+    @Transactional
+    public NotificationInterestResponseDto registerInterest(Long userId, NotificationInterestRequestDto request) {
+        String region = request.region() == null || request.region().isBlank() ? null : request.region().strip();
+        String supplyType = request.supplyType() == null || request.supplyType().isBlank()
+                ? null : request.supplyType().strip();
+        if ((region == null) == (supplyType == null)) {
+            throw new BusinessException(ErrorCode.INVALID_NOTIFICATION_INTEREST);
+        }
+        if (region != null) {
+            region = RegionCatalog.canonicalName(region);
+            if (region == null) {
+                throw new BusinessException(ErrorCode.INVALID_NOTIFICATION_INTEREST);
+            }
+        }
+
+        String selectedRegion = region;
+        String selectedSupplyType = supplyType;
+        boolean alreadyExists = notificationInterestRepository.findByUserId(userId).stream()
+                .anyMatch(interest -> Objects.equals(interest.getRegion(), selectedRegion)
+                        && Objects.equals(interest.getSupplyType(), selectedSupplyType));
+        if (alreadyExists) {
+            throw new BusinessException(ErrorCode.DUPLICATE_NOTIFICATION_INTEREST);
+        }
+
+        NotificationInterest interest = selectedRegion != null
+                ? NotificationInterest.createRegion(userId, selectedRegion)
+                : NotificationInterest.createSupplyType(userId, selectedSupplyType);
+        NotificationInterest saved = notificationInterestRepository.save(interest);
+        return new NotificationInterestResponseDto(saved.getInterestId(), saved.getRegion(), saved.getSupplyType());
+    }
+
+    @Transactional
+    public void deleteInterest(Long userId, Long interestId) {
+        NotificationInterest interest = notificationInterestRepository.findById(interestId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTEREST_NOT_FOUND));
+        if (!interest.getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        notificationInterestRepository.delete(interest);
     }
 
     @Transactional
