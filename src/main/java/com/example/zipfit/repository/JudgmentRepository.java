@@ -89,17 +89,32 @@ public class JudgmentRepository {
     public record NoticeSnapshot(long noticeId, String title, LocalDate noticeDate, NoticeExtractStatus extractStatus) {
     }
 
+    // looserAmount: 맞벌이·자녀 가산을 받으면 올라가는 가장 높은 한도. 판정 직전에 BasicJudgment.selectRules가 채운다.
+    // 기본 한도는 못 넘어도 이 한도 안이면 추가 정보(맞벌이 여부·자녀 수)에 따라 가능할 수 있어 확인 필요로 본다.
     public record Rule(long noticeId, String segment, Integer rank,
                        String fieldCode, String inputCode, Integer householdSize, String valueState,
                        BigDecimal amount, String text, String incomeBasis, String addonKind,
-                       Integer childTier, boolean verified, @JsonIgnore RuleDisplay display) {
+                       Integer childTier, boolean verified, @JsonIgnore RuleDisplay display,
+                       @JsonIgnore BigDecimal looserAmount) {
+
+        // DB에서 읽을 때는 아직 고르기 전이라 looserAmount가 없다.
+        public Rule(long noticeId, String segment, Integer rank,
+                    String fieldCode, String inputCode, Integer householdSize,
+                    String valueState, BigDecimal amount, String text,
+                    String incomeBasis, String addonKind, Integer childTier,
+                    boolean verified, RuleDisplay display) {
+            this(noticeId, segment, rank, fieldCode, inputCode, householdSize,
+                    valueState, amount, text, incomeBasis, addonKind, childTier,
+                    verified, display, null);
+        }
+
         // 15번 목록은 화면용 원문과 라벨을 조회하지 않는다.
         public Rule(long noticeId, String segment, Integer rank,
                     String fieldCode, String inputCode, Integer householdSize, String valueState,
                     BigDecimal amount, String text, String incomeBasis, String addonKind,
                     Integer childTier, boolean verified) {
             this(noticeId, segment, rank, fieldCode, inputCode, householdSize, valueState,
-                    amount, text, incomeBasis, addonKind, childTier, verified, null);
+                    amount, text, incomeBasis, addonKind, childTier, verified, null, null);
         }
     }
 
