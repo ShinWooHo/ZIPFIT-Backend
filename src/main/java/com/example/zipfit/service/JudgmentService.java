@@ -61,8 +61,8 @@ public class JudgmentService {
 
         // 공고 한 건마다 규칙을 평가하고 응답 항목 한 건으로 변환한다.
         return notices.stream().map(notice -> {
-            // 현재 공고의 규칙만 꺼낸다. 등록된 규칙이 없으면 빈 목록을 넘긴다.
-            var rules = rulesByNotice.getOrDefault(notice.noticeId(), List.of());
+            // 현재 공고의 규칙만 꺼내고, 기준 없음은 빼고 가구원 수별 줄은 내 가구원 수 줄로 고른다.
+            var rules = BasicJudgment.selectRules(rulesByNotice.getOrDefault(notice.noticeId(), List.of()), profile == null ? null : profile.getHouseholdSize());
             // profile은 가입 후 기본정보, user는 가입 시 혼인 정보다. 같은 공고 판정에 둘 다 전달한다.
             var status = BasicJudgment.evaluate(notice, rules, profile, user);
             // 판정 결과를 공고 번호 및 제목과 묶어 GET /judgments 응답에 담는다.
@@ -116,8 +116,10 @@ public class JudgmentService {
         // 13번과 같은 질문 정의로 코드 및 값 형식을 검증한 뒤, 같은 공고의 규칙을 가져온다.
         var questions = extraQuestionService.findByNoticeId(noticeId);
         var answers = ExtraJudgmentAnswers.validate(questions, submittedAnswers);
-        var rules = judgmentRepository.findRules(noticeId);
         var profile = profileRepository.findById(userId).orElse(null);
+        // 15번과 같은 기준으로 비교할 줄을 고른다. (기준 없음 빼기, 가구원 수별 줄 고르기)
+        var rules = BasicJudgment.selectRules(judgmentRepository.findRules(noticeId),
+                profile == null ? null : profile.getHouseholdSize());
 
         // 질문과 연결된 규칙은 제출 답변으로, 나머지는 15번의 기본정보 비교로 평가한다.
         var status = BasicJudgment.evaluate(notice, rules, rule -> {

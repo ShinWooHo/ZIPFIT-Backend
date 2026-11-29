@@ -9,16 +9,21 @@ import com.example.zipfit.domain.User;
 import com.example.zipfit.domain.UserProfile;
 import com.example.zipfit.repository.JudgmentRepository.NoticeSnapshot;
 import com.example.zipfit.repository.JudgmentRepository.Rule;
+import com.example.zipfit.repository.JudgmentRepository.RuleDisplay;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
-
 import static com.example.zipfit.constant.JudgmentStatus.*;
+
 
 // 공고 조건과 기본 정보만으로 신청 가능, 확인 필요, 신청 불가 중 하나를 계산한다.
 final class BasicJudgment {
@@ -39,37 +44,144 @@ final class BasicJudgment {
             return NEEDS_REVIEW;
         }
 
-        // 모든 대상 계층에 적용되는 공통 조건의 결과를 모은다.
-        var common = new ArrayList<JudgmentStatus>();
-        // 계층 코드별로 해당 계층의 조건 결과를 모은다.
-        var segments = new HashMap<String, List<JudgmentStatus>>();
-        // 조건을 하나씩 평가하고 적용되는 범위에 결과를 넣는다.
+        // 계층(segment)마다, 그 안에서 순위(rank)마다 결과를 모은다. 계층이 없는 줄은 공통 조건(null)이다.
+        var scopes = new HashMap<String, Map<Integer, List<JudgmentStatus>>>();
         for (Rule rule : rules) {
             // 15번이면 기본정보에서, 16번이면 기본정보 또는 제출 답변에서 비교할 값을 얻는다.
             JudgmentStatus status = ruleEvaluator.apply(rule);
-            // 계층 코드가 비어 있으면 공통 조건이다.
-            if (rule.segment() == null || rule.segment().isBlank()) {
-                common.add(status);
-            } else {
-                // 해당 계층의 결과 목록이 없으면 생성한 뒤 이번 결과를 추가한다.
-                segments.computeIfAbsent(rule.segment(), key -> new ArrayList<>()).add(status);
-            }
+            String segment = rule.segment() == null || rule.segment().isBlank() ? null : rule.segment();
+            scopes.computeIfAbsent(segment, key -> new HashMap<>())
+                    .computeIfAbsent(rule.rank(), key -> new ArrayList<>()).add(status);
         }
 
-        // 모든 공통 조건을 만족하는지 확인한다.
-        JudgmentStatus commonStatus = allOf(common);
-        // 대상 계층이 따로 없으면 공통 조건 결과가 공고 결과다.
-        if (segments.isEmpty()) {
+        // 공통 조건은 모두 충족해야 한다. 공통 조건이 없으면 막는 것이 없다.
+        JudgmentStatus commonStatus = scopes.containsKey(null) ? scopeStatus(scopes.get(null)) : ELIGIBLE;
+
+        // 계층별 결과를 계산한다. 대상 계층이 따로 없으면 공통 조건 결과가 공고 결과다.
+        var segmentResults = scopes.entrySet().stream()
+                .filter(entry -> entry.getKey() != null)
+                .map(entry -> scopeStatus(entry.getValue()))
+                .toList();
+
+        if (segmentResults.isEmpty()) {
             return commonStatus;
         }
-        // 각 계층에 속한 조건을 모두 충족하는지 계산한다.
-        var alternatives = segments.values().stream().map(BasicJudgment::allOf).toList();
-        // 한 계층이라도 충족하면 가능, 가능한 계층은 없지만 미확정 계층이 있으면 확인 필요다.
-        JudgmentStatus segmentStatus = alternatives.contains(ELIGIBLE) ? ELIGIBLE
-                : alternatives.contains(NEEDS_REVIEW) ? NEEDS_REVIEW : INELIGIBLE;
-        // 공통 조건과 대상 계층 판정을 함께 적용해 최종 기본 상태를 정한다.
-        return allOf(List.of(commonStatus, segmentStatus));
-    }
+
+        // 한 계층이라도 충족하면 된다. 공통 조건과 계층 결과를 함께 적용해 최종 상태를 정한다.
+        return allOf(List.of(commonStatus, anyOf(segmentResults)));
+        }
+
+        // 한 범위(공통 또는 계층 하나)의 결과: 순위가 없는 조건은 모두 충족하고, 순위로 나뉜 조건은 한 순위만 충족하면 된다.
+        private static JudgmentStatus scopeStatus(Map<Integer, List<JudgmentStatus>> byRank) {
+            var results = new ArrayList<>(byRank.getOrDefault(null, List.of()));
+            var rankResults = byRank.entrySet().stream()
+                    .filter(entry -> entry.getKey() != null)
+                    .map(entry -> allOf(entry.getValue()))
+                    .toList();
+
+            if (!rankResults.isEmpty()) {
+                results.add(anyOf(rankResults));
+            }
+
+            return allOf(results);
+        }
+
+        // 여러 갈래(계층, 순위) 중 하나만 충족하면 되는 결과를 합친다.
+        private static JudgmentStatus anyOf(List<JudgmentStatus> statuses) {
+            // 한 갈래라도 충족하면 가능, 가능한 갈래는 없지만 미확정 갈래가 있으면 확인 필요다.
+            return statuses.contains(ELIGIBLE) ? ELIGIBLE : statuses.contains(NEEDS_REVIEW) ? NEEDS_REVIEW : INELIGIBLE;
+        }
+
+        // 판정 전에 이 회원과 비교할 줄만 남긴다. (15, 16, 17번이 같은 결과를 내도록 JudgmentService에서 부른다.)
+        // 기준 없음(NONE): 공고에 그 요건이 없다고 적힌 것이라 비교에서 뺀다.
+        // 가구원 수, 자녀수, 맞벌이별로 펼쳐 저장된 상한 줄 (소득 등): 내 가구원 수의
+        // 기본 줄(맞벌이 아님 · 자녀 0명) 하나만 남기고, 가산을 받으면 올라가는 가장 높은 한도를 looserAmount에 담는다.
+        static List<Rule> selectRules(List<Rule> rules, Integer householdSize) {
+            var selected = new ArrayList<Rule>();
+            // 같은 계층 · 순위 · 조건의 렬친 줄끼리 묶인다.
+            var expanded = new LinkedHashMap<String, List<Rule>>();
+            for (Rule rule : rules) {
+                if ("NONE".equals(rule.valueState())) {
+                    continue;
+                }
+                if (isExpandedLimit(rule)) {
+                    String key = rule.segment() + "|" + rule.rank() + "|" + rule.fieldCode();
+                    expanded.computeIfAbsent(key, k -> new ArrayList<>()).add(rule);
+                } else {
+                    selected.add(rule);
+                }
+            }
+            for (List<Rule> group : expanded.values()) {
+                selected.addAll(pickRows(group, householdSize));
+            }
+            return selected;
+        }
+
+        // 가구원 수 · 자녀 수 · 맞벌이별로 나뉜 상환(_MAX) 줄인지
+        private static boolean isExpandedLimit(Rule rule) {
+            return "VALUE".equals(rule.valueState()) && rule.fieldCode() != null &&
+                    rule.fieldCode().endsWith("_MAX") && (rule.householdSize() != null || rule.childTier() != null ||
+                    rule.addonKind() != null);
+        }
+
+        // 펼친 줄 묶음에서 이 회원의 가구원 수에 맞는 기본 줄을 고른다.
+        private static List<Rule> pickRows(List<Rule> group, Integer householdSize) {
+            boolean bySize = group.stream().anyMatch(rule -> rule.householdSize() != null);
+            List<Rule> sameSize = group;
+            int size = 1;
+            if (bySize) {
+                if (householdSize == null) {
+                    return List.of(unresolved(group.getFirst(), null));  // 가구원 수를 모르면 어느 줄인지 고를 수 없다.
+                }
+                // 표는 보통 9인까지라, 그보다 많으면 가장 큰 가구원 수 줄을 쓴다.
+                int largest = group.stream().filter(rule -> rule.householdSize() != null)
+                        .mapToInt(Rule::householdSize).max().orElse(householdSize);
+
+                int target = Math.min(householdSize, largest);
+                size = target;
+                sameSize = group.stream().filter(rule -> Objects.equals(rule.householdSize(), target)).toList();
+            }
+
+            // 기본 줄 = 맞벌이 아님 · 자녀 0명. 가산이 없어서 가장 엄한 한도다.
+            Rule base = sameSize.stream()
+                    .filter(rule -> rule.addonKind() == null && (rule.childTier() == null ||
+                            rule.childTier() == 0))
+                    .findFirst().orElse(null);
+
+            if (base == null || base.amount() == null) {
+                return List.of(unresolved(group.getFirst(), null));
+            }
+
+            // 같은 가구원 수의 맞벌이. 자녀 줄 중 가장 높은 한도(기본 줄보다 높을 때만 담는다.)
+            BigDecimal looser = sameSize.stream().map(Rule::amount).filter(Objects::nonNull)
+                    .max(Comparator.naturalOrder()).orElse(base.amount());
+            Rule chosen = new Rule(base.noticeId(),
+                    base.segment(), base.rank(), base.fieldCode(),
+                    base.inputCode(), null, "VALUE", base.amount(), base.text(),
+                    base.incomeBasis(), null, null, base.verified(), base.display(),
+                    looser.compareTo(base.amount()) > 0 ? looser : null);
+
+            // 2인 이상 가구의 소득 기준은 세대 전체 소득인데, 기본 정보는 본인 월소득뿐이다.
+            // 본인 소득만으로 한도를 넘으면 불가 (위 줄이 판정), 안넘으면 가족 소득을 더해 봐야하니 확인 필요(아래 줄)이다.
+            if (bySize && size >= 2 && "MONTHLY_INCOME_MAX".equals(base.fieldCode())) {
+                return List.of(chosen, unresolved(base, "가구원 소득 합산"));
+            }
+            return List.of(chosen);
+        }
+
+        // 고를 줄이 없거나 기본 정보로 확정할 수 없으면 확인필요로 남겨, 그 조건이 있다는 것은 화면에 보이게 한다.
+        // label을 주면 화면(16번)에 그 이름으로 보인다. (예: 가구원 소득 합산)
+        private static Rule unresolved(Rule rule, String label) {
+            var display = rule.display();
+            if (label != null && display != null) {
+                display = new RuleDisplay(label, display.unit(), display.quote(), display.quotePage());
+            }
+
+            return new Rule(rule.noticeId(), rule.segment(), rule.rank(), rule.fieldCode(), rule.inputCode(),
+                    null, "NEEDS_REVIEW", null, null, rule.incomeBasis(), null, null,
+                    rule.verified(), display, null);
+        }
+
 
     // 모두 충족해야 하는 조건들을 하나의 상태로 합친다.
     private static JudgmentStatus allOf(List<JudgmentStatus> statuses) {
@@ -134,10 +246,11 @@ final class BasicJudgment {
     }
 
     // 추가 답변에도 기본 판정과 같은 검증 상태와 단일 기준값 정책을 적용한다.
+    // 순위(rank)는 evaluate에서 갈래로 나눠 보고, 소득 기준 이름(incomeBasis)이 있어도 금액이 원으로 계산돼 있어 비교할 수 있다.
+    // 가구원 수 · 자녀 수 · 맞벌이로 나뉜 줄은 selectResults가 한 줄로 고른 뒤에만 비교한다.
     static boolean isComparable(Rule rule) {
         return rule.verified() && "VALUE".equals(rule.valueState()) && rule.fieldCode() != null
-                && rule.rank() == null && rule.addonKind() == null && rule.childTier() == null
-                && rule.incomeBasis() == null && rule.householdSize() == null;
+                && rule.addonKind() == null && rule.childTier() == null && rule.householdSize() == null;
     }
 
     private static JudgmentStatus compareMarriageDuration(Rule rule, LocalDate noticeDate, User user) {
@@ -176,10 +289,19 @@ final class BasicJudgment {
                 || rule.amount().signum() < 0) {
             return NEEDS_REVIEW;
         }
+
+
         // DB 기준값의 소수점을 유지해 실제 입력과 비교한다.
-        int comparison = BigDecimal.valueOf(input.longValue()).compareTo(rule.amount());
+        BigDecimal value = BigDecimal.valueOf(input.longValue());
+        int comparison = value.compareTo(rule.amount());
+
         // MIN은 기준 이상, MAX는 기준 이하를 허용하므로 경계값도 충족한다.
         boolean matches = rule.fieldCode().endsWith("_MIN") ? comparison >= 0 : comparison <= 0;
+
+        // 기본 한도는 넘었지만 맞벌이 · 자녀 가산 한도 안이면, 추가 정보에 따라 가능할 수 있어 확인 필요다.
+        if (!matches && rule.looserAmount() != null && value.compareTo(rule.looserAmount()) <= 0) {
+            return NEEDS_REVIEW;
+        }
         // 경계값을 충족했는지 규칙 결과로 반환한다.
         return matches ? ELIGIBLE : INELIGIBLE;
     }
