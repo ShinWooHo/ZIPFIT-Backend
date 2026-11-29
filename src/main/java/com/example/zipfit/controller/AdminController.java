@@ -1,9 +1,11 @@
 package com.example.zipfit.controller; // 관리자 API를 두는 패키지
+import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.constant.SuccessCode; // 등록 성공 시 응답 코드와 상태를 선택
 import com.example.zipfit.dto.ApiResponse; // 프로젝트 공통 응답 형식을 사용
 import com.example.zipfit.service.ShNoticeUploadService; // 업로드 처리를 서비스에 위임
 import com.example.zipfit.repository.NoticeFileRepository; // 등록된 SH PDF 내역을 조회
 import com.example.zipfit.repository.NoticeFileRepository.RegisteredShNotice; // 등록 목록의 항목 형식
+import com.example.zipfit.repository.NoticeRepository;
 import com.example.zipfit.util.ResponseUtil; // 공통 성공 응답을 생성
 import lombok.RequiredArgsConstructor; // 서비스를 받는 생성자를 자동 생성
 import jakarta.validation.constraints.Min; // 음수 페이지 번호를 거절
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestPart; // 폼의 파일 부
 import org.springframework.web.bind.annotation.RestController; // 반환값을 JSON 응답으로 보냄
 import org.springframework.web.multipart.MultipartFile; // 브라우저가 보낸 업로드 파일을 다룸
 
+import java.time.LocalDateTime;
 import java.util.List; // 등록 목록 응답의 항목을 담음
 
 @RestController // 관리자 공고 API를 Spring에 등록
@@ -28,6 +31,23 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
 
     private final ShNoticeUploadService uploadService; // 파일과 공고 저장을 담당하는 서비스
     private final NoticeFileRepository noticeFileRepository; // 등록된 SH 공고와 PDF 정보를 읽음
+    private final NoticeRepository noticeRepository;
+
+    @GetMapping("/reviews")
+    public ResponseEntity<ApiResponse<ReviewPage>> listReviews(
+            @RequestParam(defaultValue = "0") @Min(0) int page
+    ) {
+        Slice<ReviewItem> notices = noticeRepository.findByExtractStatusOrderByIdDesc(
+                NoticeExtractStatus.REVIEW_REQUIRED, PageRequest.of(page, 10)
+        ).map(notice -> new ReviewItem(
+                notice.getId(), notice.getTitle(), notice.getSource(), notice.getSupplyType(),
+                notice.getPostDate(), notice.getExtractStatus()
+        ));
+        return ResponseUtil.success(
+                SuccessCode.NOTICE_REVIEWS_FETCHED,
+                new ReviewPage(notices.getContent(), notices.hasNext())
+        );
+    }
 
     @GetMapping("/notices/sh") // 관리자 화면에서 이미 등록한 SH 공고를 조회
     public ResponseEntity<ApiResponse<ShNoticePage>> listShNotices(
@@ -52,4 +72,7 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
 
     public record UploadResponse(Long noticeId) {} // 응답 data에 담길 공고 번호
     public record ShNoticePage(List<RegisteredShNotice> items, boolean hasNext) {} // 화면의 목록과 페이지 이동에 필요한 응답
+    public record ReviewPage(List<ReviewItem> items, boolean hasNext) {}
+    public record ReviewItem(Long noticeId, String title, String source, String supplyType,
+                             LocalDateTime postDate, NoticeExtractStatus extractStatus) {}
 }

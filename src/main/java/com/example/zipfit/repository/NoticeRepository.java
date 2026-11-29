@@ -1,9 +1,11 @@
 package com.example.zipfit.repository;
 
+import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.Notice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -18,6 +20,8 @@ import java.util.List;
  */
 @Repository
 public interface NoticeRepository extends JpaRepository<Notice, Long> {
+    Slice<Notice> findByExtractStatusOrderByIdDesc(NoticeExtractStatus extractStatus, Pageable pageable);
+
     // LH 공고 식별번호로 찾기. 이미 수집한 공고인지 확인할 때 씀.
     Optional<Notice> findByPanId(String panId);
 
