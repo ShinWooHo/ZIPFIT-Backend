@@ -157,6 +157,9 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                         r.rankNo(), r.householdSize(), r.childTier(), r.incomeBasis(), r.valueState(),
                         r.number(), r.unit(), r.text(), r.quote(), r.quotePage()))
                 .toList()); // 똑같은 줄은 한 번만 저장
+        rules = addChildCount(rules);
+        rules = childAgeToBirthDate(rules, toNoticeDate(extraction.noticeDate()));
+        rules = rankOnlyToInfo(rules);
 
         List<NoticeExtraction.IncomeRule> incomeRules = orEmpty(extraction.incomeRules()).stream()
                 .map(r -> new NoticeExtraction.IncomeRule(resolveSegment(r.segment(), names, problems),
@@ -186,7 +189,77 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         problems.addAll(NoticeRuleChecker.checkChildTiers(rules, incomeRules));
         problems.addAll(NoticeRuleChecker.checkConflictingChoices(rules));
         problems.addAll(NoticeRuleChecker.checkLimitAmounts(rules, source));
+        problems.addAll(NoticeRuleChecker.checkRegions(rules));
         return new Prepared(rules, incomeRows, notFound, problems);
+    }
+
+    // 막내 자녀 나이 조건을 "이 날짜 이후 출생" 조건으로 바꿔 저장함. 회원에게 나이가 아니라 출생일을 받기 때문
+    // (나이는 시간이 지나면 달라져서, 저장해 둔 답을 다음 공고에 다시 쓸 수 없음. 태아는 출산 예정일로 답함)
+    // N세 이하: 기준일에 아직 만 N+1세가 되지 않은 자녀 → (기준일 - (N+1)년)의 다음 날 이후 출생
+    // N년 이내 출산: (기준일 - N년) 이후 출생
+    // 기준일은 모집공고일로 봄. 공고가 신청일 기준으로 적은 경우 그 사이 날짜만큼 차이가 날 수 있음
+    // 모집공고일이나 나이를 알 수 없으면 날짜를 만들 수 없어 기타 조건으로 남김(판정에서 확인 필요)
+    static List<NoticeExtraction.Rule> childAgeToBirthDate(List<NoticeExtraction.Rule> rules, LocalDateTime noticeDate) {
+        return rules.stream().map(rule -> {
+            if (!"YOUNGEST_CHILD_AGE_MAX".equals(rule.fieldCode()) || !"VALUE".equals(rule.valueState())) {
+                return rule;
+            }
+            boolean years = rule.unit() != null && rule.unit().strip().equals("년");
+            BigDecimal number = rule.number();
+            boolean whole = number != null && number.signum() >= 0 && number.stripTrailingZeros().scale() <= 0
+                    && number.compareTo(BigDecimal.valueOf(150)) <= 0;
+            if (noticeDate == null || !whole) {
+                String limit = number == null ? "" : number.stripTrailingZeros().toPlainString();
+                return new NoticeExtraction.Rule("OTHER", rule.segment(), rule.rankNo(), null, null, null, "VALUE",
+                        number, rule.unit(), "막내 자녀 " + limit + (years ? "년 이내 출생" : "세 이하"),
+                        rule.quote(), rule.quotePage());
+            }
+            int n = number.intValueExact();
+            LocalDate base = noticeDate.toLocalDate();
+            LocalDate from = years ? base.minusYears(n) : base.minusYears(n + 1L).plusDays(1);
+            return new NoticeExtraction.Rule("YOUNGEST_CHILD_BIRTH_DATE_MIN", rule.segment(), rule.rankNo(),
+                    null, null, null, "VALUE", null, null, from.toString(), rule.quote(), rule.quotePage());
+        }).toList();
+    }
+
+    // 순위를 가르는 거주 지역·청약통장 납입 횟수는 신청 자격이 아니라 당첨 우선순위임
+    // (1순위 해당 지역 거주, 2순위 연접 지역, 그 밖은 다음 순위처럼 순위 밖이어도 신청은 할 수 있음)
+    // 판정은 어느 순위도 충족하지 못하면 신청 불가로 보므로, 이런 줄은 비교 조건이 아니라 참고 사항(INFO)으로 저장함
+    private static final Set<String> RANK_ONLY_FIELDS = Set.of("RESIDENCE_REGION_EQ", "SUBSCRIPTION_PAYMENT_COUNT_MIN");
+
+    static List<NoticeExtraction.Rule> rankOnlyToInfo(List<NoticeExtraction.Rule> rules) {
+        return rules.stream().map(rule -> {
+            if (rule.rankNo() == null || !RANK_ONLY_FIELDS.contains(rule.fieldCode())
+                    || !"VALUE".equals(rule.valueState())) {
+                return rule;
+            }
+            String text = "RESIDENCE_REGION_EQ".equals(rule.fieldCode())
+                    ? rule.text() + " 거주"
+                    : "청약통장 " + (rule.number() == null ? "" : rule.number().stripTrailingZeros().toPlainString())
+                            + "회 이상 납입";
+            // 순위 칸은 비워서 순위 묶음의 충족 여부에 끼지 않게 하고, 몇 순위 기준인지는 글자로 남김
+            return new NoticeExtraction.Rule("INFO", rule.segment(), null, null, null, null, "VALUE",
+                    null, null, rule.rankNo() + "순위: " + text, rule.quote(), rule.quotePage());
+        }).toList();
+    }
+
+    // 자녀 나이 조건만 있고 자녀 수 조건이 없으면 "자녀 1명 이상" 줄을 같이 저장함
+    // 자녀가 없는 사람은 나이 질문에 답할 수 없어서, 자녀 수 0명으로 불충족을 가릴 수 있게 하려고
+    static List<NoticeExtraction.Rule> addChildCount(List<NoticeExtraction.Rule> rules) {
+        List<NoticeExtraction.Rule> result = new ArrayList<>(rules);
+        for (NoticeExtraction.Rule rule : rules) {
+            if (!"YOUNGEST_CHILD_AGE_MAX".equals(rule.fieldCode()) || !"VALUE".equals(rule.valueState())) {
+                continue;
+            }
+            boolean hasCount = result.stream().anyMatch(r -> "MINOR_CHILD_COUNT_MIN".equals(r.fieldCode())
+                    && java.util.Objects.equals(r.segment(), rule.segment())
+                    && java.util.Objects.equals(r.rankNo(), rule.rankNo()));
+            if (!hasCount) {
+                result.add(new NoticeExtraction.Rule("MINOR_CHILD_COUNT_MIN", rule.segment(), rule.rankNo(),
+                        null, null, null, "VALUE", BigDecimal.ONE, "명", null, rule.quote(), rule.quotePage()));
+            }
+        }
+        return result;
     }
 
     private static <T> List<T> orEmpty(List<T> list) {

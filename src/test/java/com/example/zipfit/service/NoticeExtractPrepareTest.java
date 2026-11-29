@@ -240,6 +240,100 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
         assertEquals(15, countNullable(NoticeExtractSchema.schema()));
     }
 
+    private static NoticeExtraction.Rule childRule(String fieldCode, String segment, Integer rankNo, String number) {
+        return new NoticeExtraction.Rule(fieldCode, segment, rankNo, null, null, null, "VALUE",
+                new BigDecimal(number), fieldCode.startsWith("YOUNGEST") ? "세" : "명", null, "6세 이하 자녀", 3);
+    }
+
+    @Test
+    void 자녀_나이_조건만_있으면_자녀_1명_이상_줄을_같이_만든다() {
+        var rules = NoticeExtractService.addChildCount(List.of(
+                childRule("YOUNGEST_CHILD_AGE_MAX", "한부모가족", null, "6"),
+                childRule("YOUNGEST_CHILD_AGE_MAX", "신혼부부", 1, "6")));
+
+        assertEquals(4, rules.size());
+        var added = rules.get(2);
+        assertEquals("MINOR_CHILD_COUNT_MIN", added.fieldCode());
+        assertEquals("한부모가족", added.segment());
+        assertEquals(0, BigDecimal.ONE.compareTo(added.number()));
+        assertEquals("명", added.unit());
+        assertEquals("6세 이하 자녀", added.quote()); // 근거 문구는 나이 조건의 것을 그대로 씀
+        assertEquals(Integer.valueOf(1), rules.get(3).rankNo()); // 순위가 있으면 같은 순위로
+    }
+
+    @Test
+    void 자녀_수_조건이_이미_있으면_더하지_않는다() {
+        var rules = NoticeExtractService.addChildCount(List.of(
+                childRule("YOUNGEST_CHILD_AGE_MAX", "다자녀", null, "18"),
+                childRule("MINOR_CHILD_COUNT_MIN", "다자녀", null, "2")));
+
+        assertEquals(2, rules.size());
+    }
+
+    @Test
+    void 막내_자녀_나이_조건은_모집공고일_기준_출생일_조건으로_바꾼다() {
+        var noticeDate = java.time.LocalDate.of(2026, 11, 19).atStartOfDay();
+        var sixOrYounger = childRule("YOUNGEST_CHILD_AGE_MAX", "한부모가족", null, "6");
+        // "2년 이내 출산"은 공고문 그대로 2, 년으로 받는다
+        var bornWithinTwoYears = new NoticeExtraction.Rule("YOUNGEST_CHILD_AGE_MAX", "신생아 가구", 1, null, null, null,
+                "VALUE", new BigDecimal("2"), "년", null, "2년 이내 출산한 자녀", 3);
+        var count = childRule("MINOR_CHILD_COUNT_MIN", "한부모가족", null, "1");
+
+        var rules = NoticeExtractService.childAgeToBirthDate(List.of(sixOrYounger, bornWithinTwoYears, count), noticeDate);
+
+        // 공고문이 직접 적은 날짜와 같다: 6세 이하 = '19.11.20. 이후 출생, 2년 이내 출산 = '24.11.19. 이후 출생
+        assertEquals("YOUNGEST_CHILD_BIRTH_DATE_MIN", rules.get(0).fieldCode());
+        assertEquals("2019-11-20", rules.get(0).text());
+        assertNull(rules.get(0).number());
+        assertEquals("한부모가족", rules.get(0).segment());
+        assertEquals("6세 이하 자녀", rules.get(0).quote());
+        assertEquals("2024-11-19", rules.get(1).text());
+        assertEquals(Integer.valueOf(1), rules.get(1).rankNo());
+        assertEquals(count, rules.get(2)); // 자녀 수 조건은 그대로
+    }
+
+    @Test
+    void 모집공고일을_모르면_막내_자녀_조건은_기타_조건으로_남긴다() {
+        var rules = NoticeExtractService.childAgeToBirthDate(
+                List.of(childRule("YOUNGEST_CHILD_AGE_MAX", null, null, "6")), null);
+
+        assertEquals("OTHER", rules.get(0).fieldCode());
+        assertEquals("막내 자녀 6세 이하", rules.get(0).text());
+    }
+
+    @Test
+    void 순위를_가르는_거주_지역과_납입_횟수는_참고_사항으로_저장한다() {
+        var region = new NoticeExtraction.Rule("RESIDENCE_REGION_EQ", null, 1, null, null, null, "VALUE",
+                null, null, "부산광역시 기장군", "기장군 주민등록 주소지 거주", 4);
+        var payment = new NoticeExtraction.Rule("SUBSCRIPTION_PAYMENT_COUNT_MIN", null, 2, null, null, null, "VALUE",
+                new BigDecimal("6"), "회", null, "6회 이상 납입", 4);
+        // 순위가 없는 거주 지역 조건은 신청 자격이므로 그대로 둔다
+        var required = new NoticeExtraction.Rule("RESIDENCE_REGION_EQ", null, null, null, null, null, "VALUE",
+                null, null, "충청북도", "충청북도 거주자만 신청 가능", 2);
+
+        var rules = NoticeExtractService.rankOnlyToInfo(List.of(region, payment, required));
+
+        assertEquals("INFO", rules.get(0).fieldCode());
+        assertEquals("1순위: 부산광역시 기장군 거주", rules.get(0).text());
+        assertNull(rules.get(0).rankNo()); // 순위 묶음의 충족 여부에 끼지 않게 순위 칸은 비움
+        assertEquals("기장군 주민등록 주소지 거주", rules.get(0).quote());
+        assertEquals("INFO", rules.get(1).fieldCode());
+        assertEquals("2순위: 청약통장 6회 이상 납입", rules.get(1).text());
+        assertEquals(required, rules.get(2));
+    }
+
+    @Test
+    void 추가_질문으로_받는_조건_코드가_답_형식에_있다() {
+        @SuppressWarnings("unchecked")
+        var properties = (java.util.Map<String, Object>) NoticeExtractSchema.schema().get("properties");
+        String rules = String.valueOf(properties.get("rules"));
+        for (String code : List.of("MINOR_CHILD_COUNT_MIN", "MINOR_CHILD_COUNT_MAX", "YOUNGEST_CHILD_AGE_MAX",
+                "SUBSCRIPTION_PAYMENT_COUNT_MIN", "RESIDENCE_REGION_EQ", "INFO")) {
+            assertTrue(rules.contains(code), code);
+        }
+        assertEquals(15, countNullable(NoticeExtractSchema.schema())); // 코드만 늘었고 null 칸은 그대로
+    }
+
     // 답 형식 안에서 type이 ["글자", "null"]처럼 목록인 칸의 수
     private static int countNullable(Object node) {
         int count = 0;

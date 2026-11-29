@@ -143,6 +143,17 @@ class NoticeRuleCheckerTest {
     }
 
     @Test
+    void 거주_지역_이름이_비었거나_칸_길이를_넘으면_잡는다() {
+        var fine = rule("RESIDENCE_REGION_EQ", null, null, null, null, null, "부산광역시 수영구, 부산광역시 해운대구");
+        var blank = rule("RESIDENCE_REGION_EQ", null, null, null, null, null, " ");
+        var tooLong = rule("RESIDENCE_REGION_EQ", null, null, null, null, null, "서울특별시 강동구, ".repeat(20));
+
+        assertEquals(List.of(), NoticeRuleChecker.checkRegions(List.of(fine)));
+        assertTrue(NoticeRuleChecker.checkRegions(List.of(blank)).get(0).startsWith("거주 지역 이름이 빔"));
+        assertTrue(NoticeRuleChecker.checkRegions(List.of(tooLong)).get(0).startsWith("거주 지역 이름이 200자를 넘음"));
+    }
+
+    @Test
     void 모르는_단위의_한도를_잡는다() {
         List<String> problems = NoticeRuleChecker.checkLimitAmounts(
                 List.of(limit("CAR_VALUE_HOUSEHOLD_MAX", "4542", "억")), LIMIT_SOURCE);

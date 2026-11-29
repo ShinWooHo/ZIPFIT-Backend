@@ -9,6 +9,9 @@ import java.util.Map;
 public class NoticeExtractSchema {
     // 조건 종류, 맞는게 없으면 OTHER. 소득(MONTHLY_INCOME_MAX)은 incomeRules로 따로 받음
     // EXCLUSION은 해당하는 사람만 신청이 막히는 제한 사유(외국인, 불법전대 이력 등). 갖춰야 하는 자격인 OTHER와 구분함
+    // 자녀 수·막내 자녀 나이·청약통장 납입 횟수·거주 지역은 회원에게 추가 질문으로 받아 비교하는 조건
+    // 막내 자녀 나이(YOUNGEST_CHILD_AGE_MAX)는 모델 답에만 쓰고, 저장할 때 출생일 조건(YOUNGEST_CHILD_BIRTH_DATE_MIN)으로 바꿈
+    // INFO는 신청을 막지 않는 안내(완화·예외, 입주 전까지 갖추면 되는 것). 판정에서는 통과로 본다
     private static final List<String> FIELD_CODES = List.of(
             "AGE_MIN", "AGE_MAX",
             "HOUSEHOLD_SIZE_MIN", "HOUSEHOLD_SIZE_MAX",
@@ -16,7 +19,10 @@ public class NoticeExtractSchema {
             "CAR_VALUE_SELF_MAX", "CAR_VALUE_HOUSEHOLD_MAX",
             "HOMELESS_SELF_EQ", "HOMELESS_HOUSEHOLD_EQ",
             "OCCUPATION_GROUP_EQ", "MARITAL_STATUS_EQ",
-            "MARRIAGE_DURATION_MONTHS_MAX", "EXCLUSION", "OTHER"
+            "MARRIAGE_DURATION_MONTHS_MAX",
+            "MINOR_CHILD_COUNT_MIN", "MINOR_CHILD_COUNT_MAX", "YOUNGEST_CHILD_AGE_MAX",
+            "SUBSCRIPTION_PAYMENT_COUNT_MIN", "RESIDENCE_REGION_EQ",
+            "EXCLUSION", "INFO", "OTHER"
     );
 
     // 계층 성격

@@ -35,6 +35,8 @@ public record NoticeRuleResponseDto(
         if (fieldCode.startsWith("AGE_")) return "세";
         if (fieldCode.startsWith("HOUSEHOLD_SIZE_")) return "명";
         if (fieldCode.equals("MARRIAGE_DURATION_MONTHS_MAX")) return "개월";
+        if (fieldCode.startsWith("MINOR_CHILD_COUNT_")) return "명";
+        if (fieldCode.equals("SUBSCRIPTION_PAYMENT_COUNT_MIN")) return "회";
         return null; // OTHER 등은 숫자의 뜻이 줄마다 달라 단위를 붙이지 않음
     }
 }
