@@ -67,6 +67,26 @@ class NoticeServiceTest { // #9 자격 조건, #10 지역별 공고 수 조회
         verify(notices).countByRegion(null);
     }
 
+    private Notice noticeWithId(long id) {
+        Notice notice = mock(Notice.class);
+        when(notice.getId()).thenReturn(id);
+        return notice;
+    }
+
+    @Test
+    void 정정이_이어진_공고는_가장_최신_정정공고까지_따라간다() {
+        // 5626(원공고) <- 5624(1차 정정) <- 5565(2차 정정)
+        Notice first = noticeWithId(5624L);
+        Notice second = noticeWithId(5565L);
+        when(notices.findFirstByOriginalNoticeIdOrderByPostDateDesc(5626L)).thenReturn(Optional.of(first));
+        when(notices.findFirstByOriginalNoticeIdOrderByPostDateDesc(5624L)).thenReturn(Optional.of(second));
+        when(notices.findFirstByOriginalNoticeIdOrderByPostDateDesc(5565L)).thenReturn(Optional.empty());
+
+        assertEquals(5565L, service.latestCorrectionId(5626L)); // 원공고에서도 최신 판으로 바로 안내
+        assertEquals(5565L, service.latestCorrectionId(5624L));
+        assertNull(service.latestCorrectionId(5565L)); // 최신 판은 안내할 정정공고가 없음
+    }
+
     @Test
     void 숫자_값의_단위는_조건_코드로_정한다() {
         BigDecimal n = new BigDecimal("70");

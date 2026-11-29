@@ -9,6 +9,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.List;
 import java.util.Objects;
@@ -142,27 +145,70 @@ public class NoticeCollectService {
         return expired.size();
     }
 
-    /** 정정공고를 원공고와 연결
+    /** 정정공고를 바로 앞 판과 연결
      * lh목록이 최신순이라 정정공고가 원공고보다 먼저 저장댐 그래서 바로 연결하는게 아니라 수집 후 따로 돌려서 연결
-     * 제목 앞에 [정정공고]를 뺀 형식으로 찾음. 대신 이런 방식은 정정공고를 두번 낼 시 이전 정정공고로 연결됨.
+     * 제목 앞의 [정정공고]를 전부 뗀 제목이 같은 공고를 한 묶음(원공고 + 정정공고들)으로 봄
+     * 묶음을 게시일순으로 세우고 정정공고마다 바로 앞 판의 번호를 넣음. 예: 원공고 <- 1차 정정 <- 2차 정정
+     * 목록·다운로드·추출은 "다른 공고가 가리키는 공고"를 숨기므로, 이렇게 이어 두면 가장 최신 판만 남음
+     * (전에는 [정정공고]를 한 번만 떼고 원공고에만 연결해서, 정정이 두 번 나오거나 접두사가 두 번 붙으면 옛 판이 그대로 보였음)
      */
-
     @Transactional
     public int linkCorrections(){
         List<Notice> corrections = noticeRepository.findByTitleStartingWith(CORRECTION_PREFIX);
 
-        int linked = 0;
+        // 접두사를 뗀 제목 -> 그 제목의 정정공고들
+        Map<String, List<Notice>> groups = new LinkedHashMap<>();
         for(Notice correction : corrections){
-            String originalTitle = correction.getTitle().substring(CORRECTION_PREFIX.length()).trim();
-            Long originalId = noticeRepository.findFirstByTitleOrderByPostDateDesc(originalTitle)
-                    .map(Notice::getId).orElse(null);
-            correction.markCorrection(originalId);
-            if(originalId != null){
-                linked++;
+            groups.computeIfAbsent(baseTitle(correction.getTitle()), key -> new ArrayList<>()).add(correction);
+        }
+
+        int linked = 0;
+        for(Map.Entry<String, List<Notice>> group : groups.entrySet()){
+            List<Notice> versions = new ArrayList<>(group.getValue());
+            // 원공고는 제목이 똑같은 공고 중 가장 최근 것 하나만 (같은 제목으로 다시 올라온 예전 공고와 섞이지 않게)
+            noticeRepository.findFirstByTitleOrderByPostDateDesc(group.getKey()).ifPresent(versions::add);
+            versions.sort(VERSION_ORDER);
+
+            for(int i = 0; i < versions.size(); i++){
+                Notice version = versions.get(i);
+                if(correctionCount(version.getTitle()) == 0){
+                    continue; // 원공고는 정정공고로 표시하지 않음
+                }
+                Long previousId = i == 0 ? null : versions.get(i - 1).getId();
+                version.markCorrection(previousId);
+                if(previousId != null){
+                    linked++;
+                }
             }
         }
-        System.out.println("===== 정정공고 " + corrections.size() + "건 중 " + linked + "건 원공고 연결 =====");
+        System.out.println("===== 정정공고 " + corrections.size() + "건 중 " + linked + "건 앞 판과 연결 =====");
         return linked;
+    }
+
+    // 같은 공고의 여러 판을 오래된 것부터: 게시일 -> [정정공고]가 붙은 횟수(원공고가 먼저) -> 공고 식별번호
+    private static final Comparator<Notice> VERSION_ORDER = Comparator
+            .comparing(Notice::getPostDate, Comparator.nullsFirst(Comparator.naturalOrder()))
+            .thenComparing(notice -> correctionCount(notice.getTitle()))
+            .thenComparing(Notice::getPanId, Comparator.nullsFirst(Comparator.naturalOrder()));
+
+    // 제목 앞에 [정정공고]가 몇 번 붙었는지
+    static int correctionCount(String title){
+        int count = 0;
+        String rest = title == null ? "" : title.strip();
+        while(rest.startsWith(CORRECTION_PREFIX)){
+            rest = rest.substring(CORRECTION_PREFIX.length()).strip();
+            count++;
+        }
+        return count;
+    }
+
+    // 제목 앞의 [정정공고]를 전부 뗀 제목. "[정정공고][정정공고] 제목"도 "제목"이 됨
+    static String baseTitle(String title){
+        String rest = title == null ? "" : title.strip();
+        while(rest.startsWith(CORRECTION_PREFIX)){
+            rest = rest.substring(CORRECTION_PREFIX.length()).strip();
+        }
+        return rest;
     }
 
     // 공고 하나의 공급정보(단지·주택형·세대수)를 저장
