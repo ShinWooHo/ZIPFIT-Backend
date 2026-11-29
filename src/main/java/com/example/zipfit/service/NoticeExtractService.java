@@ -245,8 +245,18 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         }
         boolean passed = prepared.passed();
 
+        // 저장에 성공한 추출 결과도 자동 검증에 실패하면 검수에 필요한 사유를 실행 기록에 남긴다.
+        List<String> failureReasons = new ArrayList<>();
+        if (prepared.rules().isEmpty() && prepared.incomeRows().isEmpty()) {
+            failureReasons.add("저장할 자격 조건이 없습니다.");
+        }
+        if (!prepared.notFound().isEmpty()) {
+            failureReasons.add("PDF 원문에서 확인되지 않은 인용구 " + prepared.notFound().size() + "건");
+        }
+        failureReasons.addAll(prepared.problems());
         long runId = repository.insertRun(noticeId, model, stage, passed ? "PASS" : "FAIL",
-                result.inputTokens(), result.outputTokens());
+                result.inputTokens(), result.outputTokens(),
+                passed ? null : String.join("\n", failureReasons));
         for (NoticeExtraction.Rule rule : prepared.rules()) {
             insertRows(noticeId, runId, rule, null, isQuoted(rule.quote(), source));
         }

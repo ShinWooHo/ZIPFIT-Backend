@@ -11,11 +11,54 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Repository
 @RequiredArgsConstructor
 public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 저장
     private final JdbcClient jdbcClient;
+
+    // 현재 페이지의 공고만 조회하며, 같은 초에 기록된 실행은 실행 번호로 순서를 정한다.
+    public Map<Long, ExtractionRunSummary> findLatestRuns(List<Long> noticeIds) {
+        if (noticeIds.isEmpty()) {
+            return Map.of();
+        }
+        return jdbcClient.sql("""
+                SELECT r.notice_id, r.stage, r.model, r.result, r.created_at, r.failure_reason
+                FROM extraction_run r
+                WHERE r.notice_id IN (:noticeIds)
+                  AND r.run_id = (
+                      SELECT latest.run_id
+                      FROM extraction_run latest
+                      WHERE latest.notice_id = r.notice_id
+                      ORDER BY latest.created_at DESC, latest.run_id DESC
+                      LIMIT 1
+                  )
+                """).param("noticeIds", noticeIds).query((rs, rowNum) -> Map.entry(
+                rs.getLong("notice_id"),
+                mapRun(rs)
+        )).list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    // 재추출 이력을 보존하고, 같은 시각의 기록은 실행 번호가 큰 것부터 보여준다.
+    public List<ExtractionRunSummary> findRuns(long noticeId) {
+        return jdbcClient.sql("""
+                SELECT stage, model, result, created_at, failure_reason
+                FROM extraction_run
+                WHERE notice_id = :noticeId
+                ORDER BY created_at DESC, run_id DESC
+                """).param("noticeId", noticeId).query((rs, rowNum) -> mapRun(rs)).list();
+    }
+
+    private static ExtractionRunSummary mapRun(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new ExtractionRunSummary(rs.getString("stage"), rs.getString("model"),
+                rs.getString("result"), rs.getObject("created_at", LocalDateTime.class),
+                rs.getString("failure_reason"));
+    }
+
+    public record ExtractionRunSummary(String stage, String model, String result,
+                                       LocalDateTime createdAt, String failureReason) {}
 
     // 관리자 검수에는 검증에 실패한 조건과 표시 이름이 없는 조건도 포함한다.
     public List<ReviewRule> findReviewRules(long noticeId) {
@@ -39,12 +82,12 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                              Integer childTier, String quote, Integer quotePage, Boolean verified) {}
 
     public long insertRun(long noticeId, String model, String stage, String result,
-                          int inputTokens, int outputTokens) {
+                          Integer inputTokens, Integer outputTokens, String failureReason) {
         KeyHolder keyHolder = new GeneratedKeyHolder(); // DB가 만든 run_id를 받을 그릇
         jdbcClient.sql("""
                 INSERT INTO extraction_run
-                    (notice_id, model, stage, result, input_tokens, output_tokens, created_at)
-                VALUES (:noticeId, :model, :stage, :result, :inputTokens, :outputTokens, NOW())
+                    (notice_id, model, stage, result, input_tokens, output_tokens, created_at, failure_reason)
+                VALUES (:noticeId, :model, :stage, :result, :inputTokens, :outputTokens, NOW(), :failureReason)
                 """)
                 .param("noticeId", noticeId)
                 .param("model", model)
@@ -52,6 +95,7 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .param("result", result)
                 .param("inputTokens", inputTokens)
                 .param("outputTokens", outputTokens)
+                .param("failureReason", failureReason)
                 .update(keyHolder);
         return keyHolder.getKey().longValue();
     }

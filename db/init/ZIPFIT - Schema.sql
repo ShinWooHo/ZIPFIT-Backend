@@ -76,6 +76,7 @@ CREATE TABLE extraction_run
     result        VARCHAR(10) NULL   COMMENT '검증 결과',
     input_tokens  INT NULL   COMMENT '입력 토큰 수',
     output_tokens INT NULL   COMMENT '출력 토큰 수',
+    failure_reason TEXT NULL COMMENT '추출 또는 검증 실패 사유',
     created_at    DATETIME NULL   COMMENT '실행 일시',
     PRIMARY KEY (run_id)
 ) COMMENT='추출 실행 기록';
@@ -395,6 +396,10 @@ ALTER TABLE users
 ALTER TABLE notice_file
     ADD COLUMN IF NOT EXISTS sh_pdf_sha256 CHAR (64) NULL COMMENT 'SH PDF 원본의 SHA-256 해시' AFTER server_path,
     ADD UNIQUE INDEX IF NOT EXISTS uk_notice_file_sh_pdf_sha256 (sh_pdf_sha256);
+
+-- 기존 DB에 추출 실패 사유 컬럼을 추가한다. 이미 있으면 건너뛴다.
+ALTER TABLE extraction_run
+    ADD COLUMN IF NOT EXISTS failure_reason TEXT NULL COMMENT '추출 또는 검증 실패 사유';
 
 -- 공고문 계층 이름과 소득 기준 이름이 20자를 넘는 경우가 있어 50자로 늘린다. 이미 50자면 그대로다.
 ALTER TABLE eligibility_rule
