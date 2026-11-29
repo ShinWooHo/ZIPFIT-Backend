@@ -104,4 +104,49 @@ class NoticeRuleCheckerTest {
                 rule("MONTHLY_INCOME_MAX", "청년", 2, null, "110", "%", null));
         assertEquals(2, NoticeRuleChecker.dedupe(rules).size());
     }
+
+    private static NoticeExtraction.Rule limit(String field, String number, String unit) {
+        return new NoticeExtraction.Rule(field, null, null, null, null, null, "VALUE",
+                number == null ? null : new BigDecimal(number), unit, null, "근거", 1);
+    }
+
+    private static final String LIMIT_SOURCE = NoticeExtractService.compact(
+            "총자산가액 ( 34,500 )만원 이하 자동차가액 45,420,000원 이하 총자산 345백만원 자동차 45.42백만원");
+
+    @Test
+    void 공고문에_적힌_한도_금액은_통과한다() {
+        List<NoticeExtraction.Rule> rules = List.of(
+                limit("TOTAL_ASSETS_HOUSEHOLD_MAX", "34500", "만원"),
+                limit("CAR_VALUE_HOUSEHOLD_MAX", "45420000", "원"),
+                limit("TOTAL_ASSETS_SELF_MAX", "345", "백만원"),
+                limit("CAR_VALUE_SELF_MAX", "45.42", "백만원"),
+                limit("CAR_VALUE_SELF_MAX", "0", "원")); // 소유 불가
+        assertEquals(List.of(), NoticeRuleChecker.checkLimitAmounts(rules, LIMIT_SOURCE));
+    }
+
+    @Test
+    void 단위를_틀리게_적어_범위를_벗어난_한도를_잡는다() {
+        // 34,500만원을 34,500원으로 적은 경우: 숫자는 원문에 있지만 금액이 말이 안 됨
+        List<String> problems = NoticeRuleChecker.checkLimitAmounts(
+                List.of(limit("TOTAL_ASSETS_HOUSEHOLD_MAX", "34500", "원")), LIMIT_SOURCE);
+        assertEquals(1, problems.size());
+        assertTrue(problems.get(0).startsWith("한도 금액이 범위 밖"));
+    }
+
+    @Test
+    void 원문에_없는_숫자로_적은_한도를_잡는다() {
+        // 34,500을 35,400으로 잘못 옮긴 경우: 범위 안이지만 원문에 없는 숫자
+        List<String> problems = NoticeRuleChecker.checkLimitAmounts(
+                List.of(limit("TOTAL_ASSETS_HOUSEHOLD_MAX", "35400", "만원")), LIMIT_SOURCE);
+        assertEquals(1, problems.size());
+        assertTrue(problems.get(0).startsWith("한도 금액이 원문에 없음"));
+    }
+
+    @Test
+    void 모르는_단위의_한도를_잡는다() {
+        List<String> problems = NoticeRuleChecker.checkLimitAmounts(
+                List.of(limit("CAR_VALUE_HOUSEHOLD_MAX", "4542", "억")), LIMIT_SOURCE);
+        assertEquals(1, problems.size());
+        assertTrue(problems.get(0).startsWith("한도 금액의 단위를 모름"));
+    }
 }

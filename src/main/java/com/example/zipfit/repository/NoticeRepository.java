@@ -30,15 +30,43 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     // 이 공고를 정정한 공고 중 가장 최근 1건. 상세에서 정정공고로 안내할 때 씀
     Optional<Notice> findFirstByOriginalNoticeIdOrderByPostDateDesc(Long originalNoticeId);
 
-    // 목록 조회. 토지(01)·상가(22) 제외, 정정된 원공고 숨김, 유형·지역은 값이 있을 때만 필터
+    // 공고 마감일이 day보다 앞인데 아직 접수마감이 아닌 LH 공고
     @Query("""
             SELECT n FROM Notice n
-            WHERE n.uppAisTpCd NOT IN ('01', '22')
+            WHERE n.source = 'LH' AND n.status <> '접수마감' AND n.closeDate < :day
+            """)
+    List<Notice> findLhOpenClosedBefore(@Param("day") java.time.LocalDateTime day);
+
+    // 접수마감이 아닌 대상 유형 LH 공고 중 첨부파일 목록을 아직 못 받은 공고 번호 (새 공고부터)
+    @Query("""
+            SELECT n.id FROM Notice n
+            WHERE n.source = 'LH' AND n.status <> '접수마감' AND n.aisTpCd IN :aisTypes
+              AND NOT EXISTS (SELECT 1 FROM NoticeFile f WHERE f.notice = n)
+            ORDER BY n.id DESC
+            """)
+    List<Long> findOpenTargetIdsWithoutFiles(@Param("aisTypes") List<String> aisTypes, Pageable pageable);
+
+    // 접수마감이 아닌 대상 유형 LH 공고 중 공급정보를 아직 못 받은 공고 번호 (새 공고부터)
+    @Query("""
+            SELECT n.id FROM Notice n
+            WHERE n.source = 'LH' AND n.status <> '접수마감' AND n.aisTpCd IN :aisTypes
+              AND NOT EXISTS (SELECT 1 FROM SupplyUnit s WHERE s.notice = n)
+            ORDER BY n.id DESC
+            """)
+    List<Long> findOpenTargetIdsWithoutSupplies(@Param("aisTypes") List<String> aisTypes, Pageable pageable);
+
+    // 목록 조회. 토지(01)·상가(22) 제외, 정정된 원공고 숨김, 유형·지역은 값이 있을 때만 필터
+    // SH 공고는 LH 유형 코드가 비어 있어서(NULL) IS NULL을 같이 봐야 목록에 나옴 (NULL은 NOT IN 비교에서 빠짐)
+    // 정렬은 최신 게시일 순. SH 공고는 게시일이 없어 등록 시각으로 대신하고, 같은 날짜면 공고 번호로 한 번 더 정렬
+    @Query("""
+            SELECT n FROM Notice n
+            WHERE (n.uppAisTpCd IS NULL OR n.uppAisTpCd NOT IN ('01', '22'))
               AND n.id NOT IN (
                   SELECT c.originalNoticeId FROM Notice c
                   WHERE c.originalNoticeId IS NOT NULL)
               AND (:supplyType IS NULL OR n.supplyType = :supplyType)
               AND (:region IS NULL OR n.region = :region)
+            ORDER BY COALESCE(n.postDate, n.firstSeenAt) DESC, n.id DESC
             """)
     Page<Notice> findNoticeList(@Param("supplyType") String supplyType,
                                 @Param("region") String region,

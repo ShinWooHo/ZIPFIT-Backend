@@ -118,6 +118,14 @@ public class LhApiClient {
                 apiKey, page, startDate, endDate, uppAisTpCd);                     // 빈칸에 순서대로 들어갈 값
     }
 
+    // 위와 같되 공고 상태(공고중, 접수중, 정정공고중 등) 하나로 걸러서 받음. 접수마감이 아닌 공고만 받을 때 씀
+    public String fetchNoticeList(String startDate, String endDate, String uppAisTpCd, String status, int page) {
+        return getWithRetry(String.class, baseUrl + "/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"
+                        + "?serviceKey={key}&PG_SZ=10&PAGE={page}"
+                        + "&PAN_ST_DT={st}&PAN_ED_DT={ed}&UPP_AIS_TP_CD={tp}&PAN_SS={ss}",   // PAN_SS: 공고상태
+                apiKey, page, startDate, endDate, uppAisTpCd, status);
+    }
+
     /**
      공고 상세 조회 (API #2에서 씀)
      목록에서 받은 코드 5개를 그대로 넘겨야 함

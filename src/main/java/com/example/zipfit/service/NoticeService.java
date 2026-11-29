@@ -10,7 +10,6 @@ import com.example.zipfit.repository.SupplyUnitRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,10 +35,8 @@ public class NoticeService {
         int safePage = Math.max(page - 1, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
 
-        // 게시일이 같으면 공고 번호로 한 번 더 정렬해 페이지끼리 순서가 섞이지 않게 한다.
-        Sort sort = Sort.by(Sort.Direction.DESC, "postDate")
-                .and(Sort.by(Sort.Direction.DESC, "id"));
-        Pageable pageable = PageRequest.of(safePage, safeSize, sort);
+        // 정렬(최신 게시일 순, 같으면 공고 번호 순)은 findNoticeList 쿼리 안에 있다. SH 공고는 게시일이 없어 쿼리에서 처리
+        Pageable pageable = PageRequest.of(safePage, safeSize);
 
         var result = noticeRepository
                 .findNoticeList(blankToNull(supplyType), blankToNull(region), pageable)

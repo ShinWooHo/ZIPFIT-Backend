@@ -155,6 +155,7 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         problems.addAll(NoticeRuleChecker.checkIncome(orEmpty(extraction.segments()), names, incomeRules));
         problems.addAll(NoticeRuleChecker.checkChildTiers(rules, incomeRules));
         problems.addAll(NoticeRuleChecker.checkConflictingChoices(rules));
+        problems.addAll(NoticeRuleChecker.checkLimitAmounts(rules, source));
         return new Prepared(rules, incomeRows, notFound, problems);
     }
 

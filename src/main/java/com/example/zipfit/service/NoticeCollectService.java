@@ -30,6 +30,7 @@ public class NoticeCollectService {
 
     private static final DateTimeFormatter DOT_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
     private static final String CORRECTION_PREFIX = "[정정공고]";   // 정정공고 제목 앞에 붙는 표시
+    private static final String CLOSED_STATUS = "접수마감";         // LH 목록의 공고 상태 값
 
     private final LhApiClient lhApiClient;
     private final NoticeRepository noticeRepository;
@@ -90,7 +91,13 @@ public class NoticeCollectService {
 
     @Transactional
     public int collect(String startDate, String endDate, String uppAisTpCd) {
-        String body = lhApiClient.fetchNoticeList(startDate, endDate, uppAisTpCd, 1);
+        return collect(startDate, endDate, uppAisTpCd, null);
+    }
+
+    // status가 있으면 그 공고 상태(공고중, 접수중, 정정공고중)인 공고만 받음. null이면 전부
+    @Transactional
+    public int collect(String startDate, String endDate, String uppAisTpCd, String status) {
+        String body = fetchList(startDate, endDate, uppAisTpCd, status, 1);
         List<LhNoticeItem> items = lhApiClient.parseNoticeList(body);
 
         int allCount = 0;
@@ -105,7 +112,7 @@ public class NoticeCollectService {
         int saved = 0;
         for (int page = 1; page <= totalPages; page++) {
             if (page > 1) {
-                body = lhApiClient.fetchNoticeList(startDate, endDate, uppAisTpCd, page);
+                body = fetchList(startDate, endDate, uppAisTpCd, status, page);
                 items = lhApiClient.parseNoticeList(body);
             }
             for (LhNoticeItem item : items) {
@@ -115,6 +122,24 @@ public class NoticeCollectService {
             System.out.println("=====" + page + "페이지 저장 완료=====");
         }
         return saved;
+    }
+
+    private String fetchList(String startDate, String endDate, String uppAisTpCd, String status, int page) {
+        return status == null
+                ? lhApiClient.fetchNoticeList(startDate, endDate, uppAisTpCd, page)
+                : lhApiClient.fetchNoticeList(startDate, endDate, uppAisTpCd, status, page);
+    }
+
+    // 공고 마감일이 지났는데 아직 접수마감이 아닌 LH 공고를 접수마감으로 바꿈
+    // 접수 중인 공고만 받아 오면 마감된 공고는 목록에 안 나와서 상태가 옛날 값으로 남기 때문.
+    // 마감일이 연장된 공고는 다음 수집 때 목록에 다시 나와 원래 상태로 돌아옴
+    @Transactional
+    public int closeExpired(LocalDateTime now) {
+        List<Notice> expired = noticeRepository.findLhOpenClosedBefore(now.toLocalDate().atStartOfDay());
+        for (Notice notice : expired) {
+            notice.updateFromList(notice.getTitle(), notice.getCloseDate(), CLOSED_STATUS);
+        }
+        return expired.size();
     }
 
     /** 정정공고를 원공고와 연결

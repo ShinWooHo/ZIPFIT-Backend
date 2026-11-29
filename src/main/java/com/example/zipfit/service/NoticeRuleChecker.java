@@ -183,6 +183,54 @@ public class NoticeRuleChecker {
         return problems;
     }
 
+    // 총자산·자동차 한도는 공고문 금액을 그대로 옮기므로, 적힌 숫자가 원문에 있는지와 금액이 말이 되는 범위인지 봄
+    // (근거 문구는 맞는데 숫자나 단위를 틀리게 적은 경우를 잡으려고. 범위는 확인한 공고 74건의 값보다 넉넉히 잡음)
+    private static final BigDecimal ASSET_MIN = new BigDecimal("50000000"); // 5천만원
+    private static final BigDecimal ASSET_MAX = new BigDecimal("1000000000"); // 10억원
+    private static final BigDecimal CAR_MIN = new BigDecimal("20000000"); // 2천만원
+    private static final BigDecimal CAR_MAX = new BigDecimal("100000000"); // 1억원
+
+    // compactSource: 공백을 지운 공고문 전체 (NoticeExtractService.compact 결과)
+    public static List<String> checkLimitAmounts(List<NoticeExtraction.Rule> rules, String compactSource) {
+        Set<String> problems = new LinkedHashSet<>();
+        for (NoticeExtraction.Rule rule : rules) {
+            if (!CHILD_TIER_FIELDS.contains(rule.fieldCode()) || !"VALUE".equals(rule.valueState())
+                    || rule.number() == null || rule.number().signum() == 0) {
+                continue; // 0은 소유 불가
+            }
+            String where = rule.fieldCode() + " seg=" + rule.segment() + " " + rule.number().toPlainString()
+                    + Objects.toString(rule.unit(), "");
+            BigDecimal won = NoticeAmountConverter.toWon(rule.number(), rule.unit());
+            if (won == null) {
+                problems.add("한도 금액의 단위를 모름: " + where);
+                continue;
+            }
+            boolean car = rule.fieldCode().startsWith("CAR_VALUE");
+            BigDecimal min = car ? CAR_MIN : ASSET_MIN;
+            BigDecimal max = car ? CAR_MAX : ASSET_MAX;
+            if (won.compareTo(min) < 0 || won.compareTo(max) > 0) {
+                problems.add("한도 금액이 범위 밖: " + where);
+            }
+            if (!numberInSource(rule.number(), compactSource)) {
+                problems.add("한도 금액이 원문에 없음: " + where);
+            }
+        }
+        return new ArrayList<>(problems);
+    }
+
+    // "34,500"이나 "34500", 소수면 "45.42"로 원문에 적혀 있는지
+    private static boolean numberInSource(BigDecimal number, String compactSource) {
+        BigDecimal value = number.stripTrailingZeros();
+        String plain = value.toPlainString();
+        if (compactSource.contains(plain)) {
+            return true;
+        }
+        if (value.scale() > 0) {
+            return false; // 소수는 쉼표 없이만 비교
+        }
+        return compactSource.contains(String.format("%,d", value.longValueExact()));
+    }
+
     // 값이 완전히 같은 줄은 하나만 남김 (근거 문구·쪽 번호만 다른 줄 포함)
     public static List<NoticeExtraction.Rule> dedupe(List<NoticeExtraction.Rule> rules) {
         Map<List<Object>, NoticeExtraction.Rule> unique = new LinkedHashMap<>();
