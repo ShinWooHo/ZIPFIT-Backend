@@ -5,7 +5,16 @@ import java.util.List;
 
 // 클로드가 공고문에서 뽑은 결과
 public record NoticeExtraction(String noticeDate, List<Segment> segments, List<Rule> rules,
-                               List<IncomeRule> incomeRules) {
+                               List<IncomeRule> incomeRules,
+                               List<String> applyMethods, // 신청 방법: ONLINE, MOBILE, VISIT, MAIL 중 해당하는 것 전부
+                               String applyMethodQuote // 신청 방법 원문 근거. 공고문에 없으면 빈 글자
+) {
+
+    // 신청 방법 없이 만들 때 (신청 방법을 받기 전에 저장해 둔 답, 테스트)
+    public NoticeExtraction(String noticeDate, List<Segment> segments, List<Rule> rules,
+                            List<IncomeRule> incomeRules) {
+        this(noticeDate, segments, rules, incomeRules, List.of(), "");
+    }
 
     // 공고문의 입주 대상 계층 하나
     public record Segment(

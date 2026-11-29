@@ -3,7 +3,7 @@ package com.example.zipfit.service;
 public class NoticeExtractPrompt {
     public static final String PROMPT = """
             첨부한 LH 임대 공고문에서 입주 신청 자격 조건만 뽑아 주세요.
-            답은 세 부분입니다. segments(계층 목록), rules(소득을 뺀 조건), incomeRules(소득 규칙).
+            답은 네 부분입니다. segments(계층 목록), rules(소득을 뺀 조건), incomeRules(소득 규칙), applyMethods(신청 방법).
 
             [뽑지 않는 것]
             - 재계약 기준, 임대료 구분 기준, 분양전환 조건, 가점·배점 기준
@@ -29,6 +29,8 @@ public class NoticeExtractPrompt {
             [rules: 소득을 뺀 조건]
             - 조건 하나가 한 줄입니다. 계층·순위·가구원 수·자녀 수가 다르면 줄을 나눕니다.
             - fieldCode는 목록에서 고릅니다. 맞는 것이 없으면 OTHER로 하고 text에 조건을 적습니다.
+            - 해당하는 사람만 신청이 막히는 제한 사유는 EXCLUSION으로 하고 text에 내용을 적습니다. 예: 외국인 신청 불가, 불법양도·전대로 적발된 뒤 일정 기간이 지나지 않음, 1세대 1주택 원칙·중복 신청 무효, 금융정보 제공 동의서 미제출, 주민등록 말소·거주불명, 실종선고 진행 중
+            - 신청자가 갖춰야 하는 자격은 EXCLUSION이 아니라 OTHER입니다. 예: 청약통장 가입, 자녀 나이, 거주 지역, 수급자 같은 신분, 근무 기간
             - 소득 조건은 rules에 넣지 않고 incomeRules에 넣습니다.
             - 본인 기준과 세대 기준을 구분합니다. 세대 자산은 TOTAL_ASSETS_HOUSEHOLD_MAX입니다.
             - 자동차 한도가 "세대구성원 전원이 보유하고 있는 개별 자동차가액"처럼 세대구성원 전원의 차를 보는 조건이면 CAR_VALUE_HOUSEHOLD_MAX입니다. "개별"은 차 한 대마다 본다는 뜻이지 본인만 본다는 뜻이 아닙니다. CAR_VALUE_SELF_MAX는 신청자 본인의 차만 본다고 적힌 경우에만 씁니다.
@@ -44,7 +46,7 @@ public class NoticeExtractPrompt {
             - 직업은 STUDENT, JOB_SEEKER, EARLY_CAREER 중 하나, 혼인 상태는 SINGLE, ENGAGED, MARRIED 중 하나를 text에 적습니다.
 
             [rules valueState]
-            - VALUE: 지켜야 할 조건이 있음. 수급자, 외국인 불가 같은 OTHER 조건도 VALUE입니다.
+            - VALUE: 지켜야 할 조건이 있음. 수급자 같은 OTHER 조건, 외국인 불가 같은 EXCLUSION 조건도 VALUE입니다.
             - NONE: "적용하지 않음", "기준 없음"처럼 그 요건이 없다고 명시된 경우만
             - NOT_STATED: 조건 이름은 나오지만 기준값이 공고문에 없음. 예: 별도 기준에 따름
             - 공고문에 아예 언급이 없는 조건은 줄을 만들지 않습니다.
@@ -65,6 +67,13 @@ public class NoticeExtractPrompt {
             - valueState는 VALUE(위 형식으로 적을 수 있음), NONE(소득 기준이 없다고 명시됨), NEEDS_REVIEW(그 밖 전부) 중 하나입니다.
             - NEEDS_REVIEW로 두는 경우: 위 형식으로 표현할 수 없는 규칙(예: 수급자 선정기준의 소득인정액 이하, 가구원 수에 따라 기준 자체가 다름, 조건부 맞벌이), 그 계층에 소득 기준 문구가 없는 경우. 이때 basePercent는 null로 두고 note에 이유를 적습니다.
             - note에 적을 것이 없으면 빈 글자입니다.
+
+            [applyMethods: 신청 방법]
+            - 입주 신청(청약 접수)을 받는 방법을 해당하는 것 모두 고릅니다. ONLINE(인터넷·PC 누리집), MOBILE(모바일 앱·모바일 웹), VISIT(현장 방문 접수), MAIL(우편 접수)
+            - 신청 접수 방법만 봅니다. 서류 제출, 계약 체결, 당첨자 발표 방법은 넣지 않습니다.
+            - 누구나 쓸 수 있는 방법만 넣습니다. 고령자·장애인 등 인터넷 사용이 어려운 사람에게만 예외로 허용하는 방법은 넣지 않습니다. 예: "인터넷·모바일 신청이 원칙이며 고령자 등에 한해 현장 접수"이면 ONLINE, MOBILE
+            - applyMethodQuote에는 신청 방법이 적힌 공고문 문구 하나를 quote와 같은 규칙으로 짧게 그대로 옮깁니다.
+            - 신청 방법이 공고문에 없으면 applyMethods는 빈 목록, applyMethodQuote는 빈 글자입니다.
 
             [근거]
             - 모든 줄에 quote를 적습니다. quote는 공고문 문구를 짧게 그대로 옮깁니다. 바꿔 쓰지 않습니다.

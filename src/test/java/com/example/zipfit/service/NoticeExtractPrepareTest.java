@@ -41,7 +41,7 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
                 List.of(segment("S1", "3-2. 청년 계층", "YOUTH"), segment("S2", "3-4. 고령자", "ELDERLY")),
                 List.of(asset("S1"), age("S2")), List.of(income("S1")));
 
-        var prepared = NoticeExtractService.prepare(extraction, SOURCE);
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
 
         assertEquals(List.of(), prepared.problems());
         assertEquals(List.of(), prepared.notFound());
@@ -70,7 +70,7 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
         var extraction = new NoticeExtraction(null, List.of(segment("S1", "청년", "YOUTH")),
                 List.of(asset("S9")), List.of(income("S1")));
 
-        var prepared = NoticeExtractService.prepare(extraction, SOURCE);
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
 
         assertEquals(List.of("계층 목록에 없는 번호: S9"), prepared.problems());
         assertFalse(prepared.passed());
@@ -83,7 +83,7 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
                         segment("S3", "고령자", "ELDERLY")),
                 List.of(asset("S1,S2"), age("S3")), List.of(income("S1")));
 
-        var prepared = NoticeExtractService.prepare(extraction, SOURCE);
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
 
         assertEquals(List.of("소득 규칙 없는 계층: 대학생"), prepared.problems());
     }
@@ -98,8 +98,10 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
                 BigDecimal.ZERO, "원", "소유 불가", "청년 계층", 2);
         var extraction = new NoticeExtraction(null, List.of(segment("S1", "청년", "YOUTH")),
                 List.of(asset("S1"), noCar), List.of(withChildGain));
+        // 소득표에는 자녀 가산 금액이 있는 공고 (2인 자녀 1명 120%, 3인 자녀 2명 이상 120%)
+        String source = SOURCE + NoticeExtractService.compact("7,039,524원 9,802,115원");
 
-        var prepared = NoticeExtractService.prepare(extraction, SOURCE);
+        var prepared = NoticeExtractService.prepare(extraction, source, IncomeTestTables.table());
 
         assertEquals(List.of("소득은 자녀 가산이 있는데 한도는 자녀 칸 없음: TOTAL_ASSETS_HOUSEHOLD_MAX seg=청년"),
                 prepared.problems());
@@ -115,7 +117,7 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
         var extraction = new NoticeExtraction(null, List.of(segment("S1", "신혼부부", "NEWLYWED")),
                 List.of(married, engaged), List.of(income("S1")));
 
-        var prepared = NoticeExtractService.prepare(extraction, SOURCE);
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
 
         assertEquals(1, prepared.problems().size());
         assertTrue(prepared.problems().get(0).startsWith("한 계층에 같은 조건이 값만 다르게 여러 줄: MARITAL_STATUS_EQ"));
@@ -128,7 +130,7 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
                 List.of(segment("S1", "청년(세대주)", "YOUTH"), segment("S2", "청년(세대원)", "YOUTH")),
                 List.of(), List.of(income("S1,S2")));
 
-        var prepared = NoticeExtractService.prepare(extraction, SOURCE);
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
 
         assertEquals(List.of("세대원 계층인데 소득 규칙이 가구원 수별임: 청년(세대원)"), prepared.problems());
     }
@@ -153,7 +155,7 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
     void 계층이_없는_공고도_소득_규칙은_있어야_한다() {
         var extraction = new NoticeExtraction(null, List.of(), List.of(asset(null)), List.of());
 
-        var prepared = NoticeExtractService.prepare(extraction, SOURCE);
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
 
         assertEquals(List.of("소득 규칙이 한 줄도 없음"), prepared.problems());
     }
@@ -164,7 +166,7 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, 0, "기준 문구 없음", "원문에 없는 문구", 0);
         var extraction = new NoticeExtraction(null, List.of(), List.of(asset(null)), List.of(bad));
 
-        var prepared = NoticeExtractService.prepare(extraction, SOURCE);
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
 
         assertEquals(List.of("원문에 없는 문구"), prepared.notFound());
         assertFalse(prepared.passed());
@@ -189,5 +191,62 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
         assertEquals("S1", extraction.segments().get(0).id());
         assertNull(extraction.rules().get(0).incomeBasis());
         assertEquals(new BigDecimal("20"), extraction.incomeRules().get(0).householdGain1());
+        // 신청 방법을 받기 전에 저장해 둔 답에는 신청 방법 칸이 없다. 그래도 읽히고 저장할 글자는 없음
+        assertNull(NoticeExtractService.applyMethodText(extraction, SOURCE));
+    }
+
+    private static final String APPLY_SOURCE = NoticeExtractService.compact(
+            "신청방법 인터넷(PC, 모바일앱) 신청을 원칙으로 하되, 고령자 등에 한하여 우편 신청 가능합니다.");
+
+    private static NoticeExtraction withApply(List<String> methods, String quote) {
+        return new NoticeExtraction(null, List.of(), List.of(), List.of(), methods, quote);
+    }
+
+    @Test
+    void 신청_방법을_정해진_순서의_이름으로_바꾼다() {
+        var extraction = withApply(List.of("MOBILE", "ONLINE"), "인터넷(PC, 모바일앱) 신청을 원칙으로");
+
+        assertEquals("인터넷, 모바일", NoticeExtractService.applyMethodText(extraction, APPLY_SOURCE));
+    }
+
+    @Test
+    void 신청_방법_근거_문구가_공고문에_없으면_저장하지_않는다() {
+        var extraction = withApply(List.of("ONLINE", "VISIT"), "현장 방문 접수도 가능합니다");
+
+        assertNull(NoticeExtractService.applyMethodText(extraction, APPLY_SOURCE));
+    }
+
+    @Test
+    void 신청_방법이_공고문에_없으면_저장하지_않는다() {
+        assertNull(NoticeExtractService.applyMethodText(withApply(List.of(), ""), APPLY_SOURCE));
+        assertNull(NoticeExtractService.applyMethodText(withApply(null, null), APPLY_SOURCE));
+    }
+
+    @Test
+    void 신청_방법_json을_읽고_답_형식에도_들어_있다() {
+        String json = """
+                {"noticeDate":null,"segments":[],"rules":[],"incomeRules":[],
+                 "applyMethods":["ONLINE","MOBILE"],"applyMethodQuote":"인터넷(PC, 모바일앱) 신청을 원칙으로"}
+                """;
+
+        NoticeExtraction extraction = JsonMapper.builder().build().readValue(json, NoticeExtraction.class);
+
+        assertEquals("인터넷, 모바일", NoticeExtractService.applyMethodText(extraction, APPLY_SOURCE));
+        @SuppressWarnings("unchecked")
+        var properties = (java.util.Map<String, Object>) NoticeExtractSchema.schema().get("properties");
+        assertTrue(properties.containsKey("applyMethods"));
+        assertTrue(properties.containsKey("applyMethodQuote"));
+        // 구조화 출력은 null을 쓸 수 있는 칸을 16개까지만 받는다. 신청 방법을 넣어도 15개 그대로여야 함
+        assertEquals(15, countNullable(NoticeExtractSchema.schema()));
+    }
+
+    // 답 형식 안에서 type이 ["글자", "null"]처럼 목록인 칸의 수
+    private static int countNullable(Object node) {
+        int count = 0;
+        if (node instanceof java.util.Map<?, ?> map) {
+            if (map.get("type") instanceof List<?>) count++;
+            for (Object value : map.values()) count += countNullable(value);
+        }
+        return count;
     }
 }

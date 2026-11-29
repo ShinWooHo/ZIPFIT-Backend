@@ -396,6 +396,42 @@ ALTER TABLE notice_file
 ALTER TABLE eligibility_rule
     MODIFY segment VARCHAR(50) NULL COMMENT '대상 계층',
     MODIFY income_basis VARCHAR(50) NULL COMMENT '소득 기준 종류';
+
+-- 소득 기준표(100% 월소득, 원). 공고문에서 뽑은 소득 규칙(기준 % + 가산)을 금액으로 계산할 때 쓴다.
+-- 해마다 새 기준이 고시되면 같은 모양으로 8줄(1인~8인)을 추가한다. 코드는 고치지 않는다.
+-- 한 연도는 1인~8인이 모두 있어야 쓰인다. 이미 있는 줄은 금액만 갱신한다.
+-- basis: URBAN_WORKER = 도시근로자 가구원수별 가구당 월평균소득, MEDIAN = 기준 중위소득
+INSERT INTO income_standard (std_year, basis, household_size, amount_100pct)
+VALUES
+    -- 2025년 도시근로자 월평균소득 (공고 3618·3649·3653의 금액표와 대조)
+    (2025, 'URBAN_WORKER', 1, 3813363),
+    (2025, 'URBAN_WORKER', 2, 5866270),
+    (2025, 'URBAN_WORKER', 3, 8168429),
+    (2025, 'URBAN_WORKER', 4, 8802202),
+    (2025, 'URBAN_WORKER', 5, 9326985),
+    (2025, 'URBAN_WORKER', 6, 9906263),
+    (2025, 'URBAN_WORKER', 7, 10485541),
+    (2025, 'URBAN_WORKER', 8, 11064819),
+    -- 2026년 기준 중위소득 (보건복지부 고시 제2025-135호, 공고 3682의 금액표와 대조)
+    (2026, 'MEDIAN', 1, 2564238),
+    (2026, 'MEDIAN', 2, 4199292),
+    (2026, 'MEDIAN', 3, 5359036),
+    (2026, 'MEDIAN', 4, 6494738),
+    (2026, 'MEDIAN', 5, 7556719),
+    (2026, 'MEDIAN', 6, 8555952),
+    (2026, 'MEDIAN', 7, 9515150),
+    (2026, 'MEDIAN', 8, 10474348),
+    -- 2027년 기준 중위소득 (2026.7.28. 중앙생활보장위원회 의결, 보건복지부 누리집 표에서 1~7인 확인. 공고문 표와는 아직 대조 못 함)
+    -- 8인은 표에 없어 7인 + (7인 - 6인)으로 계산함. 2026년 표에서 이 계산이 공고문 금액과 같음을 확인
+    (2027, 'MEDIAN', 1, 2736042),
+    (2027, 'MEDIAN', 2, 4480645),
+    (2027, 'MEDIAN', 3, 5718091),
+    (2027, 'MEDIAN', 4, 6929885),
+    (2027, 'MEDIAN', 5, 8063019),
+    (2027, 'MEDIAN', 6, 9129201),
+    (2027, 'MEDIAN', 7, 10152665),
+    (2027, 'MEDIAN', 8, 11176129)
+ON DUPLICATE KEY UPDATE amount_100pct = VALUES(amount_100pct);
 -- 현재 DB의 컬럼 타입을 확인한다. 신규 DB와 이미 갱신된 DB는 두 컬럼이 VARCHAR(7)이다.
 -- 이전 타입이 남은 DB에서만 ALTER TABLE을 실행한다. DO 0은 테이블을 변경하지 않는다.
 SET
@@ -622,6 +658,8 @@ INSERT INTO rule_field (field_code, label, input_code) VALUES
     -- 회원가입에서 받은 값으로 평가하므로 가입 후 입력 항목에는 연결하지 않는다.
     ('MARITAL_STATUS_EQ', '혼인 여부', NULL),
     ('MARRIAGE_DURATION_MONTHS_MAX', '혼인 기간 상한(개월)', NULL),
+    -- 해당하는 사람만 신청이 막히는 제한 사유(외국인, 불법양도·전대 이력, 중복 신청 등). 회원 입력과 비교하지 않는 안내용 조건이다.
+    ('EXCLUSION', '신청 제한 사유', NULL),
     -- 목록에 없는 조건은 비교할 입력이 없어 확인 필요로 판정한다.
     ('OTHER', '기타 조건', NULL)
 -- 기존 조건 코드와 충돌하면 같은 키를 대입해 저장된 이름과 입력 매핑을 보존한다.

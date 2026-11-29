@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.stream.Collectors;
 
+import com.example.zipfit.repository.IncomeStandardRepository;
 import com.example.zipfit.repository.NoticeExtractRepository;
 import com.example.zipfit.client.NoticeExtractClient;
 import com.example.zipfit.constant.NoticeExtractStatus;
@@ -37,13 +38,42 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
     private final NoticeExtractClient client; // 클로드 호출
     private final JsonMapper jsonMapper; // json 글자 자바객체로 변환
     private final NoticeExtractRepository repository; // 추출 기록·규칙 저장
+    private final IncomeStandardRepository incomeStandardRepository; // 소득 기준표
 
     // 추출 결과 및 토큰 사용량
     public record ExtractResult(NoticeExtraction extraction, List<NoticePdfTextExtractor.PageText> pages,
                                 int inputTokens, int outputTokens, String rawJson){}
 
     // 저장 결과: 통과 여부와, 통과하지 못한 이유, 소득 줄 요약(비고용)
-    public record SaveResult(boolean passed, List<String> notFound, List<String> problems, String incomeSummary) {}
+    // applyMethod는 저장한 신청 방법 글자, 공고문에 없거나 근거 문구를 못 찾았으면 null
+    public record SaveResult(boolean passed, List<String> notFound, List<String> problems, String incomeSummary,
+                             String applyMethod) {}
+
+    // 신청 방법 코드 -> 화면에 보여 줄 이름. 저장할 때 이 순서로 이어 붙임
+    private static final Map<String, String> APPLY_METHOD_NAMES = applyMethodNames();
+
+    private static Map<String, String> applyMethodNames() {
+        Map<String, String> names = new LinkedHashMap<>();
+        names.put("ONLINE", "인터넷");
+        names.put("MOBILE", "모바일");
+        names.put("VISIT", "방문");
+        names.put("MAIL", "우편");
+        return names;
+    }
+
+    // 모델이 고른 신청 방법을 "인터넷, 모바일"처럼 저장할 글자로 바꿈
+    // 근거 문구가 원문에 없으면 믿을 수 없어서 null (저장하지 않음). 조건이 아니라 안내 정보라 통과 여부에는 넣지 않음
+    static String applyMethodText(NoticeExtraction extraction, String compactSource) {
+        List<String> methods = orEmpty(extraction.applyMethods());
+        if (methods.isEmpty() || !isQuoted(extraction.applyMethodQuote(), compactSource)) {
+            return null;
+        }
+        String text = APPLY_METHOD_NAMES.entrySet().stream()
+                .filter(e -> methods.contains(e.getKey()))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.joining(", "));
+        return text.isEmpty() ? null : text;
+    }
 
     // 저장 전에 정리한 결과: 계층 번호를 이름으로 바꾼 조건 줄, 금액으로 펼친 소득 줄, 걸린 문제
     record Prepared(List<NoticeExtraction.Rule> rules, List<IncomeRuleExpander.Row> incomeRows,
@@ -118,7 +148,7 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
     }
 
     // 모델 답을 저장할 줄로 정리하고 검증함 (DB는 건드리지 않음)
-    static Prepared prepare(NoticeExtraction extraction, String source) {
+    static Prepared prepare(NoticeExtraction extraction, String source, IncomeBaseTable incomeTable) {
         List<String> problems = new ArrayList<>();
         Map<String, String> names = segmentNames(extraction.segments(), problems);
 
@@ -136,7 +166,7 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                 .toList();
         List<IncomeRuleExpander.Row> incomeRows = new ArrayList<>();
         for (NoticeExtraction.IncomeRule incomeRule : incomeRules) {
-            IncomeRuleExpander.Result expanded = IncomeRuleExpander.expand(incomeRule, source);
+            IncomeRuleExpander.Result expanded = IncomeRuleExpander.expand(incomeRule, source, incomeTable);
             incomeRows.addAll(expanded.rows());
             problems.addAll(expanded.problems());
         }
@@ -233,7 +263,9 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                 .map(NoticePdfTextExtractor.PageText::text)
                 .reduce("", String::concat)); // 원문 전체를 공백 없이 한 덩어리로
 
-        Prepared prepared = prepare(result.extraction(), source);
+        // 소득 기준표는 DB에서 읽는다. 표에 줄을 추가하면 다음 추출부터 바로 쓰임
+        IncomeBaseTable incomeTable = new IncomeBaseTable(incomeStandardRepository.findAll());
+        Prepared prepared = prepare(result.extraction(), source, incomeTable);
         if (!prepared.notFound().isEmpty()) {
             log.warn("근거 문구 불일치 noticeId={} model={} {}건: {}",
                     noticeId, model, prepared.notFound().size(), prepared.notFound()); // 왜 FAIL인지 보려고
@@ -257,11 +289,14 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         }
 
         NoticeExtractStatus status = passed ? NoticeExtractStatus.APPROVED : NoticeExtractStatus.REVIEW_REQUIRED;
+        String applyMethod = applyMethodText(result.extraction(), source);
         repository.updateNotice(noticeId,
                 toNoticeDate(result.extraction().noticeDate()),
+                applyMethod,
                 status.name()); // 통과면 판정에 사용, 아니면 관리자 확인
 
-        return new SaveResult(passed, prepared.notFound(), prepared.problems(), incomeSummary(prepared.incomeRows()));
+        return new SaveResult(passed, prepared.notFound(), prepared.problems(), incomeSummary(prepared.incomeRows()),
+                applyMethod);
     }
 
     // 소득 줄이 어떻게 저장됐는지 한 줄로: 기준 없음 / 금액 줄(확인·미확인) / 확인 필요

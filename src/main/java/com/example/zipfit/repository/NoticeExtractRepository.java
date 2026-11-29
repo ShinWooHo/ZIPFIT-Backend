@@ -1,5 +1,6 @@
 package com.example.zipfit.repository;
 
+import com.example.zipfit.dto.notice.NoticeRuleResponseDto;
 import com.example.zipfit.service.NoticeExtraction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -10,6 +11,7 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Repository
 @RequiredArgsConstructor
@@ -63,14 +65,17 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .update();
     }
 
-    // 모집공고일과 추출 상태 갱신, 날짜가 null이면 기존 날짜 유지
-    public void updateNotice(long noticeId, LocalDateTime noticeDate, String status) {
+    // 모집공고일·신청 방법·추출 상태 갱신, 날짜와 신청 방법은 null이면 기존 값 유지
+    public void updateNotice(long noticeId, LocalDateTime noticeDate, String applyMethod, String status) {
         jdbcClient.sql("""
                 UPDATE notice
-                SET notice_date = COALESCE(:noticeDate, notice_date), extract_status = :status
+                SET notice_date = COALESCE(:noticeDate, notice_date),
+                    apply_method = COALESCE(:applyMethod, apply_method),
+                    extract_status = :status
                 WHERE notice_id = :noticeId
                 """)
                 .param("noticeDate", noticeDate)
+                .param("applyMethod", applyMethod)
                 .param("status", status)
                 .param("noticeId", noticeId)
                 .update();
@@ -81,6 +86,37 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
         jdbcClient.sql("DELETE FROM eligibility_rule WHERE notice_id = :noticeId")
                 .param("noticeId", noticeId)
                 .update();
+    }
+
+    // 공고 하나의 자격 조건을 추출한 순서대로 조회 (#9). 조건 이름은 rule_field에서 가져옴
+    public List<NoticeRuleResponseDto> findRules(long noticeId) {
+        return jdbcClient.sql("""
+                SELECT r.rule_id, r.segment, r.rank_no, r.field_code, f.label, r.household_size, r.child_tier,
+                       r.value_state, r.value_num, r.value_text, r.income_basis, r.addon_kind,
+                       r.quote, r.quote_page, r.verified_yn
+                FROM eligibility_rule r
+                LEFT JOIN rule_field f ON f.field_code = r.field_code
+                WHERE r.notice_id = :noticeId
+                ORDER BY r.rule_id
+                """)
+                .param("noticeId", noticeId)
+                .query((rs, row) -> {
+                    String fieldCode = rs.getString("field_code");
+                    String valueState = rs.getString("value_state");
+                    BigDecimal valueNum = rs.getBigDecimal("value_num");
+                    return new NoticeRuleResponseDto(
+                            rs.getLong("rule_id"), rs.getString("segment"),
+                            rs.getObject("rank_no", Integer.class), // 숫자 칸이 NULL이면 0이 아니라 null로 받음
+                            fieldCode, rs.getString("label"),
+                            rs.getObject("household_size", Integer.class),
+                            rs.getObject("child_tier", Integer.class),
+                            valueState, valueNum,
+                            NoticeRuleResponseDto.unitOf(fieldCode, valueState, valueNum),
+                            rs.getString("value_text"), rs.getString("income_basis"), rs.getString("addon_kind"),
+                            rs.getString("quote"), rs.getObject("quote_page", Integer.class),
+                            rs.getBoolean("verified_yn"));
+                })
+                .list();
     }
 
     // 칸 길이를 넘는 글자는 잘라서 저장이 통째로 실패하지 않게 함
