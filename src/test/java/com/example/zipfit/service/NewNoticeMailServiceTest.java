@@ -64,8 +64,8 @@ class NewNoticeMailServiceTest { // 41번 새 공고 알림: 관심 조건 맞�
     }
 
     @Test
-    void 관심_조건이_없으면_공고를_알리지_않는다() {
-        assertFalse(NewNoticeMailService.matches(notice(1, "서울특별시", "행복주택"), List.of()));
+    void 관심_조건이_없으면_모든_공고를_알린다() {
+        assertTrue(NewNoticeMailService.matches(notice(1, "서울특별시", "행복주택"), List.of()));
     }
 
     @Test
@@ -134,22 +134,24 @@ class NewNoticeMailServiceTest { // 41번 새 공고 알림: 관심 조건 맞�
     }
 
     @Test
-    void 관심_조건이_있는_회원에게만_매칭된_공고를_보낸다() {
+    void 관심_조건이_있으면_맞는_공고만_없으면_모든_공고를_보낸다() {
         when(repository.findNewNotices(NOW.minusHours(24)))
                 .thenReturn(List.of(notice(1, "서울특별시", "행복주택"), notice(2, "부산광역시", "국민임대")));
-        when(repository.findInterests()).thenReturn(List.of(interest(7, "서울", null)));
+        when(repository.findInterests()).thenReturn(List.of(interest(7, "서울", null))); // 8번은 관심 조건 없음
         when(repository.findRecipients()).thenReturn(List.of(new Recipient(7, "a@example.com"),
                 new Recipient(8, "b@example.com")));
         when(repository.findSentNoticeIds(anyLong(), anyString(), anyList())).thenReturn(Set.of());
 
-        assertEquals(1, service.run(NOW));
+        assertEquals(2, service.run(NOW));
 
         ArgumentCaptor<SimpleMailMessage> mails = ArgumentCaptor.forClass(SimpleMailMessage.class);
-        verify(mailSender).send(mails.capture());
-        assertArrayEquals(new String[]{"a@example.com"}, mails.getValue().getTo());
+        verify(mailSender, times(2)).send(mails.capture());
+        assertArrayEquals(new String[]{"a@example.com"}, mails.getAllValues().get(0).getTo());
         assertEquals("[집핏] 관심 조건에 맞는 새 공고 1건", mails.getAllValues().get(0).getSubject()); // 7번: 서울만
+        assertArrayEquals(new String[]{"b@example.com"}, mails.getAllValues().get(1).getTo());
+        assertEquals("[집핏] 관심 조건에 맞는 새 공고 2건", mails.getAllValues().get(1).getSubject()); // 8번: 전부
         verify(repository).insertSentLogs(7, TYPE, List.of(1L), NOW);
-        verify(repository, never()).insertSentLogs(eq(8L), anyString(), anyList(), any());
+        verify(repository).insertSentLogs(8, TYPE, List.of(1L, 2L), NOW);
     }
 
     @Test
