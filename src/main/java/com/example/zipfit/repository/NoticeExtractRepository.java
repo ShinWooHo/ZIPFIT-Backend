@@ -10,11 +10,33 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Repository
 @RequiredArgsConstructor
 public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 저장
     private final JdbcClient jdbcClient;
+
+    // 관리자 검수에는 검증에 실패한 조건과 표시 이름이 없는 조건도 포함한다.
+    public List<ReviewRule> findReviewRules(long noticeId) {
+        return jdbcClient.sql("""
+                SELECT r.rule_id AS ruleId, r.segment, r.rank_no AS rankNo, r.field_code AS fieldCode,
+                       f.label, i.unit, r.household_size AS householdSize, r.value_state AS valueState,
+                       r.value_num AS valueNum, r.value_text AS valueText, r.income_basis AS incomeBasis,
+                       r.addon_kind AS addonKind, r.child_tier AS childTier, r.quote,
+                       r.quote_page AS quotePage, r.verified_yn AS verified
+                FROM eligibility_rule r
+                LEFT JOIN rule_field f ON f.field_code = r.field_code
+                LEFT JOIN input_field i ON i.input_code = f.input_code
+                WHERE r.notice_id = :noticeId
+                ORDER BY r.rule_id
+                """).param("noticeId", noticeId).query(ReviewRule.class).list();
+    }
+
+    public record ReviewRule(long ruleId, String segment, Integer rankNo, String fieldCode,
+                             String label, String unit, Integer householdSize, String valueState,
+                             BigDecimal valueNum, String valueText, String incomeBasis, String addonKind,
+                             Integer childTier, String quote, Integer quotePage, Boolean verified) {}
 
     public long insertRun(long noticeId, String model, String stage, String result,
                           int inputTokens, int outputTokens) {
