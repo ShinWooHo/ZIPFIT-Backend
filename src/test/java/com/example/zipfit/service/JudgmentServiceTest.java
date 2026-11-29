@@ -174,6 +174,104 @@ class JudgmentServiceTest {
         assertThat(service.findAll(7L).getFirst().status()).isEqualTo(INELIGIBLE);
     }
 
+    @Test
+    void comparesResidenceRegionAnswerWithAllowedRegions() {
+        // 거주 지역 조건은 허용 지역을 쉼표로 이어 저장하고, 회원은 시·도부터 읍·면·동까지 글자로 답한다.
+        when(users.findById(7L)).thenReturn(Optional.of(mock(User.class)));
+        when(judgments.findNotice(1L)).thenReturn(Optional.of(new NoticeSnapshot(1, "공고", null, APPROVED)));
+        when(questions.findByNoticeId(1L)).thenReturn(List.of(new ExtraQuestionResponse(
+                "RESIDENCE_REGION", "거주 지역", "주민등록상 거주지를 입력해 주세요.", "REGION", List.of(), null)));
+        var regionRule = new Rule(1, null, null, "RESIDENCE_REGION_EQ", "RESIDENCE_REGION",
+                null, "VALUE", null, "부산광역시 수영구, 부산광역시 해운대구", null, null, null, true,
+                new RuleDisplay("거주 지역", null, "사업대상지역에 주민등록 등재", 2));
+        // 신청 제한 사유는 회원 입력과 비교하지 않고 통과로 보되, 내용은 조건 목록에 그대로 보여 준다.
+        var exclusionRule = new Rule(1, null, null, "EXCLUSION", null,
+                null, "VALUE", null, "외국인은 신청할 수 없음", null, null, null, true,
+                new RuleDisplay("신청 제한 사유", null, "외국인은 신청 불가", 3));
+        when(judgments.findRules(1L)).thenReturn(List.of(regionRule, exclusionRule));
+        var json = JsonMapper.builder().build();
+
+        var pending = service.judgeNotice(7L, 1L, Map.of());
+        assertThat(pending.reviewReason()).isEqualTo(ReviewReason.ADDITIONAL_ANSWERS_REQUIRED);
+
+        var eligible = service.judgeNotice(7L, 1L,
+                Map.of("RESIDENCE_REGION", json.readTree("\"부산광역시 수영구 광안동\"")));
+        assertThat(eligible.status()).isEqualTo(ELIGIBLE);
+        assertThat(eligible.conditions()).containsExactly(
+                new Condition("거주 지역", "부산광역시 수영구, 부산광역시 해운대구", ELIGIBLE,
+                        "사업대상지역에 주민등록 등재", 2),
+                new Condition("신청 제한 사유", null, ELIGIBLE, "외국인은 신청 불가", 3));
+
+        assertThat(service.judgeNotice(7L, 1L,
+                Map.of("RESIDENCE_REGION", json.readTree("\"부산광역시 남구 대연동\""))).status()).isEqualTo(INELIGIBLE);
+        // 시·군·구를 적지 않으면 가릴 수 없다.
+        assertThat(service.judgeNotice(7L, 1L,
+                Map.of("RESIDENCE_REGION", json.readTree("\"부산광역시\""))).status()).isEqualTo(NEEDS_REVIEW);
+        // 글자가 아닌 값이나 빈 글자는 입력 오류다.
+        assertThatThrownBy(() -> service.judgeNotice(7L, 1L, Map.of("RESIDENCE_REGION", json.readTree("3"))))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.judgeNotice(7L, 1L, Map.of("RESIDENCE_REGION", json.readTree("\" \""))))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void comparesYoungestChildBirthDateWithNoticeLimit() {
+        // "6세 이하 자녀" 조건은 추출할 때 "이 날짜 이후 출생"으로 바뀌어 저장되고, 회원은 막내 자녀 출생일로 답한다.
+        when(users.findById(7L)).thenReturn(Optional.of(mock(User.class)));
+        when(judgments.findNotice(1L)).thenReturn(Optional.of(new NoticeSnapshot(1, "공고", null, APPROVED)));
+        when(questions.findByNoticeId(1L)).thenReturn(List.of(
+                new ExtraQuestionResponse("MINOR_CHILD_COUNT", "미성년 자녀 수", "미성년 자녀는 몇 명인가요?",
+                        "NUMBER", List.of(), "명"),
+                new ExtraQuestionResponse("YOUNGEST_CHILD_BIRTH_DATE", "막내 자녀 출생일",
+                        "막내 자녀의 출생일을 입력해 주세요.", "DATE", List.of(), null)));
+        var countRule = new Rule(1, null, null, "MINOR_CHILD_COUNT_MIN", "MINOR_CHILD_COUNT",
+                null, "VALUE", BigDecimal.ONE, null, null, null, null, true);
+        var birthRule = new Rule(1, null, null, "YOUNGEST_CHILD_BIRTH_DATE_MIN", "YOUNGEST_CHILD_BIRTH_DATE",
+                null, "VALUE", null, "2019-11-20", null, null, null, true);
+        when(judgments.findRules(1L)).thenReturn(List.of(countRule, birthRule));
+        var json = JsonMapper.builder().build();
+
+        var bornOnLimit = Map.of("MINOR_CHILD_COUNT", json.readTree("1"),
+                "YOUNGEST_CHILD_BIRTH_DATE", json.readTree("\"2019-11-20\""));
+        assertThat(service.judgeNotice(7L, 1L, bornOnLimit).status()).isEqualTo(ELIGIBLE);
+        var bornADayEarlier = Map.of("MINOR_CHILD_COUNT", json.readTree("1"),
+                "YOUNGEST_CHILD_BIRTH_DATE", json.readTree("\"2019-11-19\""));
+        assertThat(service.judgeNotice(7L, 1L, bornADayEarlier).status()).isEqualTo(INELIGIBLE);
+        // 태아는 출산 예정일로 답한다.
+        var expecting = Map.of("MINOR_CHILD_COUNT", json.readTree("1"),
+                "YOUNGEST_CHILD_BIRTH_DATE", json.readTree("\"2027-03-01\""));
+        assertThat(service.judgeNotice(7L, 1L, expecting).status()).isEqualTo(ELIGIBLE);
+        // 자녀가 없으면 출생일을 비워 두어도 자녀 수 0명으로 불충족이 가려진다.
+        assertThat(service.judgeNotice(7L, 1L, Map.of("MINOR_CHILD_COUNT", json.readTree("0"))).status())
+                .isEqualTo(INELIGIBLE);
+    }
+
+    @Test
+    void passesExclusionAndInfoRulesWithoutMemberInput() {
+        // 신청 제한 사유와 참고 사항은 공통 조건에 있어도 다른 조건의 판정을 확인 필요로 끌어내리지 않는다.
+        var profile = mock(UserProfile.class);
+        when(users.findById(7L)).thenReturn(Optional.of(mock(User.class)));
+        when(profiles.findById(7L)).thenReturn(Optional.of(profile));
+        when(judgments.findNotices()).thenReturn(List.of(new NoticeSnapshot(1, "공고", null, APPROVED)));
+        var exclusion = new Rule(1, null, null, "EXCLUSION", null,
+                null, "VALUE", null, "외국인은 신청할 수 없음", null, null, null, true);
+        var info = new Rule(1, null, null, "INFO", null,
+                null, "VALUE", null, "입주 전까지 청약통장 가입사실 증명", null, null, null, true);
+        when(judgments.findRules()).thenReturn(List.of(incomeRule(1), exclusion, info));
+
+        when(profile.getMonthlyIncome()).thenReturn(2_500_000L);
+        assertThat(service.findAll(7L).getFirst().status()).isEqualTo(ELIGIBLE);
+        when(profile.getMonthlyIncome()).thenReturn(2_500_001L);
+        assertThat(service.findAll(7L).getFirst().status()).isEqualTo(INELIGIBLE);
+
+        // 기타 조건은 비교할 입력이 없어 그대로 확인 필요다.
+        var other = new Rule(1, null, null, "OTHER", null,
+                null, "VALUE", null, "수급자", null, null, null, true);
+        when(judgments.findRules()).thenReturn(List.of(incomeRule(1), exclusion, other));
+        when(profile.getMonthlyIncome()).thenReturn(2_500_000L);
+        assertThat(service.findAll(7L).getFirst().status()).isEqualTo(NEEDS_REVIEW);
+    }
+
     private Rule incomeRule(long noticeId) {
         return new Rule(noticeId, null, null, "MONTHLY_INCOME_MAX", "MONTHLY_INCOME",
                 null, "VALUE", new BigDecimal("2500000.00"), null, null, null, null, true);

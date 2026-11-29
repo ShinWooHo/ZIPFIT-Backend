@@ -195,6 +195,10 @@ final class BasicJudgment {
 
     // 규칙 한 건에 맞는 회원 입력을 골라 비교한다.
     static JudgmentStatus evaluateRule(NoticeSnapshot notice, Rule rule, UserProfile profile, User user) {
+        // 신청 제한 사유와 참고 사항은 회원 입력과 비교하지 않는 안내라 통과로 본다.
+        if (passesWithoutInput(rule)) {
+            return ELIGIBLE;
+        }
         // 검증 여부와 값 형식을 확인한다. 순위, 가산, 소득 기준표, 가구원 수별 규칙은 기본 비교 범위 밖이다.
         if (!isComparable(rule)) {
             return NEEDS_REVIEW;
@@ -243,6 +247,14 @@ final class BasicJudgment {
             // 추가 입력이 필요한 규칙과 해석할 수 없는 규칙은 확인 필요로 처리한다.
             default -> NEEDS_REVIEW;
         };
+    }
+
+    // 회원 입력과 비교하지 않고 통과로 보는 줄이다. 조건 목록에는 그대로 보여 준다.
+    // EXCLUSION: 해당하는 사람만 신청이 막히는 제한 사유(외국인, 불법양도·전대 이력, 중복 신청 등)
+    // INFO: 신청을 막지 않는 안내(무주택 완화·예외, 입주 전까지 청약통장 가입 증명, 순위를 가르는 거주 지역 등)
+    // 요건이 없다고 적힌 줄(NONE)은 selectRules가 판정 전에 빼므로 여기서 다루지 않는다.
+    static boolean passesWithoutInput(Rule rule) {
+        return "EXCLUSION".equals(rule.fieldCode()) || "INFO".equals(rule.fieldCode());
     }
 
     // 추가 답변에도 기본 판정과 같은 검증 상태와 단일 기준값 정책을 적용한다.
