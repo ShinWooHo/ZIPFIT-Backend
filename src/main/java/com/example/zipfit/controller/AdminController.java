@@ -2,9 +2,11 @@ package com.example.zipfit.controller; // 관리자 API를 두는 패키지
 import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.constant.SuccessCode; // 등록 성공 시 응답 코드와 상태를 선택
 import com.example.zipfit.dto.ApiResponse; // 프로젝트 공통 응답 형식을 사용
+import com.example.zipfit.domain.Notice;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.NoticeExtractRepository;
+import com.example.zipfit.repository.NoticeExtractRepository.ExtractionRunSummary;
 import com.example.zipfit.repository.NoticeExtractRepository.ReviewRule;
 import com.example.zipfit.service.ShNoticeUploadService; // 업로드 처리를 서비스에 위임
 import com.example.zipfit.repository.NoticeFileRepository; // 등록된 SH PDF 내역을 조회
@@ -46,15 +48,18 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
             @RequestParam(defaultValue = "0") @Min(0) int page
     ) {
         // 첫 페이지는 0번이며, 한 페이지에 최대 10건을 조회한다.
-        Slice<ReviewItem> notices = noticeRepository.findByExtractStatusOrderByIdDesc(
+        Slice<Notice> notices = noticeRepository.findByExtractStatusOrderByIdDesc(
                 NoticeExtractStatus.REVIEW_REQUIRED, PageRequest.of(page, 10)
-        ).map(notice -> new ReviewItem(
+        );
+        // 목록에는 현재 페이지에 있는 공고별로 마지막 추출 결과만 붙인다.
+        var latestRuns = noticeExtractRepository.findLatestRuns(notices.stream().map(Notice::getId).toList());
+        List<ReviewItem> items = notices.stream().map(notice -> new ReviewItem(
                 notice.getId(), notice.getTitle(), notice.getSource(), notice.getSupplyType(),
-                notice.getPostDate(), notice.getExtractStatus()
-        ));
+                notice.getPostDate(), notice.getExtractStatus(), latestRuns.get(notice.getId())
+        )).toList();
         return ResponseUtil.success(
                 SuccessCode.NOTICE_REVIEWS_FETCHED,
-                new ReviewPage(notices.getContent(), notices.hasNext())
+                new ReviewPage(items, notices.hasNext())
         );
     }
 
@@ -64,9 +69,12 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOTICE_NOT_FOUND));
 
         // 추출 결과가 저장되지 않은 경우에도 공고 정보와 빈 조건 목록을 반환한다.
+        // 상세에서는 1차와 재시도의 실패 사유를 각각 볼 수 있도록 이력을 최신순으로 내려준다.
+        List<ExtractionRunSummary> runs = noticeExtractRepository.findRuns(noticeId);
         var detail = new ReviewDetail(
                 notice.getId(), notice.getTitle(), notice.getSource(), notice.getSupplyType(),
                 notice.getPostDate(), notice.getExtractStatus(), notice.getDetailUrl(),
+                runs.isEmpty() ? null : runs.getFirst(), runs,
                 noticeExtractRepository.findReviewRules(noticeId)
         );
         return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_FETCHED, detail);
@@ -98,8 +106,11 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     // hasNext는 다음 페이지에 조회할 검수 대상이 있는지 나타낸다.
     public record ReviewPage(List<ReviewItem> items, boolean hasNext) {}
     public record ReviewItem(Long noticeId, String title, String source, String supplyType,
-                             LocalDateTime postDate, NoticeExtractStatus extractStatus) {}
+                             LocalDateTime postDate, NoticeExtractStatus extractStatus,
+                             ExtractionRunSummary latestExtractionRun) {}
     public record ReviewDetail(Long noticeId, String title, String source, String supplyType,
                                LocalDateTime postDate, NoticeExtractStatus extractStatus,
-                               String detailUrl, List<ReviewRule> rules) {}
+                               String detailUrl, ExtractionRunSummary latestExtractionRun,
+                               List<ExtractionRunSummary> extractionRuns,
+                               List<ReviewRule> rules) {}
 }

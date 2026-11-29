@@ -10,7 +10,9 @@ import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.repository.NoticeExtractRepository;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,10 +39,12 @@ public class NoticeExtractRunner { // haiku → 실패하면 sonnet → 그래�
 
     // 한 모델로 추출하고 저장까지, 검증까지 통과하면 true
     private boolean tryOnce(long noticeId, Path pdf, String model, String stage) {
+        NoticeExtractService.ExtractResult result = null;
         try {
-            NoticeExtractService.ExtractResult result = extractService.extractOnce(model, pdf);
+            result = extractService.extractOnce(model, pdf);
             if (result == null) { // 이미지 pdf, API는 부르지 않음
                 keepRunLog(noticeId, stage, model, "SKIP 글자를 읽을 수 없는 PDF");
+                recordFailure(noticeId, model, stage, null, "PDF에서 읽을 수 있는 텍스트가 없습니다.");
                 return false;
             }
             keepAnswer(noticeId, stage, result.rawJson());
@@ -53,7 +57,36 @@ public class NoticeExtractRunner { // haiku → 실패하면 sonnet → 그래�
         } catch (Exception e) {
             log.warn("공고 {} {} 추출 실패: {} {}", noticeId, stage, e.getClass().getSimpleName(), e.getMessage());
             keepRunLog(noticeId, stage, model, "ERROR " + e.getClass().getSimpleName());
+            recordFailure(noticeId, model, stage, result, failureReason(e, result != null));
             return false;
+        }
+    }
+
+    // 원본 예외 대신 관리자에게 보여줄 실패 사유를 고른다.
+    private String failureReason(Exception error, boolean extracted) {
+        if (error instanceof DataIntegrityViolationException violation) {
+            String cause = violation.getMostSpecificCause().getMessage();
+            if (cause != null && cause.contains("fk_eligibility_rule_rule_field")) {
+                return "추출된 조건 코드가 기준 정보(rule_field)에 등록되어 있지 않아 저장에 실패했습니다.";
+            }
+            return "조건 저장 중 DB 제약조건 위반이 발생했습니다.";
+        }
+        if (error instanceof RestClientException) {
+            return "AI 추출 요청에 실패했습니다.";
+        }
+        return extracted ? "추출 결과 검증 또는 DB 저장에 실패했습니다."
+                : "PDF 읽기 또는 AI 응답 처리에 실패했습니다.";
+    }
+
+    // save()가 실패하면 그 트랜잭션이 롤백된 뒤 실행 실패를 별도로 기록한다.
+    private void recordFailure(long noticeId, String model, String stage,
+                               NoticeExtractService.ExtractResult result, String reason) {
+        try {
+            repository.insertRun(noticeId, model, stage, "FAIL",
+                    result == null ? null : result.inputTokens(),
+                    result == null ? null : result.outputTokens(), reason);
+        } catch (Exception e) {
+            log.warn("공고 {} {} DB 실행 기록 저장 실패: {}", noticeId, stage, e.getClass().getSimpleName());
         }
     }
 
