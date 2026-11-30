@@ -1,6 +1,8 @@
 package com.example.zipfit.repository;
 
+import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.dto.notice.NoticeRuleResponseDto;
+import com.example.zipfit.dto.notice.UpdateReviewRuleRequest;
 import com.example.zipfit.service.NoticeExtraction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -13,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Repository
@@ -81,6 +84,112 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                              String label, String unit, Integer householdSize, String valueState,
                              BigDecimal valueNum, String valueText, String incomeBasis, String addonKind,
                              Integer childTier, String quote, Integer quotePage, Boolean verified) {}
+
+    public boolean lockReviewRule(long ruleId) {
+        return jdbcClient.sql("""
+                SELECT n.notice_id
+                FROM notice n
+                WHERE n.notice_id = (SELECT r.notice_id FROM eligibility_rule r WHERE r.rule_id = :ruleId)
+                  AND n.extract_status = :status
+                FOR UPDATE
+                """)
+                .param("ruleId", ruleId)
+                .param("status", NoticeExtractStatus.REVIEW_REQUIRED.name())
+                .query(Long.class).optional().isPresent();
+    }
+
+    public boolean lockNoticeForReview(long noticeId) {
+        return jdbcClient.sql("""
+                SELECT notice_id FROM notice
+                WHERE notice_id = :noticeId AND extract_status = :status
+                FOR UPDATE
+                """)
+                .param("noticeId", noticeId)
+                .param("status", NoticeExtractStatus.REVIEW_REQUIRED.name())
+                .query(Long.class).optional().isPresent();
+    }
+
+    public boolean hasRules(long noticeId) {
+        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM eligibility_rule WHERE notice_id = :noticeId)")
+                .param("noticeId", noticeId)
+                .query(Boolean.class).single();
+    }
+
+    public void verifyReviewedRules(long noticeId) {
+        jdbcClient.sql("""
+                UPDATE eligibility_rule r
+                JOIN rule_field f ON f.field_code = r.field_code
+                SET r.verified_yn = TRUE
+                WHERE r.notice_id = :noticeId
+                  AND r.value_state = 'VALUE'
+                  AND (r.value_num IS NOT NULL OR NULLIF(TRIM(r.value_text), '') IS NOT NULL)
+                """)
+                .param("noticeId", noticeId)
+                .update();
+    }
+
+    public void approveReviewedNotice(long noticeId) {
+        jdbcClient.sql("""
+                UPDATE notice
+                SET extract_status = :approved, updated_at = NOW()
+                WHERE notice_id = :noticeId AND extract_status = :reviewRequired
+                """)
+                .param("noticeId", noticeId)
+                .param("approved", NoticeExtractStatus.APPROVED.name())
+                .param("reviewRequired", NoticeExtractStatus.REVIEW_REQUIRED.name())
+                .update();
+    }
+
+    public Optional<String> findRuleFieldCode(String fieldCode) {
+        return jdbcClient.sql("SELECT field_code FROM rule_field WHERE field_code = :fieldCode")
+                .param("fieldCode", fieldCode)
+                .query(String.class).optional();
+    }
+
+    public void updateReviewRule(long ruleId, String fieldCode, UpdateReviewRuleRequest request) {
+        reviewRuleParams(jdbcClient.sql("""
+                UPDATE eligibility_rule
+                SET segment = :segment, rank_no = :rankNo, field_code = :fieldCode,
+                    household_size = :householdSize, value_state = :valueState,
+                    value_num = :valueNum, value_text = :valueText, income_basis = :incomeBasis,
+                    addon_kind = :addonKind, child_tier = :childTier, quote = :quote,
+                    quote_page = :quotePage, verified_yn = FALSE
+                WHERE rule_id = :ruleId
+                """), fieldCode, request)
+                .param("ruleId", ruleId)
+                .update();
+    }
+
+    public long insertReviewRule(long noticeId, String fieldCode, UpdateReviewRuleRequest request) {
+        var keyHolder = new GeneratedKeyHolder();
+        reviewRuleParams(jdbcClient.sql("""
+                INSERT INTO eligibility_rule
+                    (notice_id, segment, rank_no, field_code, household_size, value_state,
+                     value_num, value_text, income_basis, addon_kind, child_tier, quote, quote_page, verified_yn)
+                VALUES (:noticeId, :segment, :rankNo, :fieldCode, :householdSize, :valueState,
+                        :valueNum, :valueText, :incomeBasis, :addonKind, :childTier, :quote, :quotePage, FALSE)
+                """), fieldCode, request)
+                .param("noticeId", noticeId)
+                .update(keyHolder);
+        return keyHolder.getKey().longValue();
+    }
+
+    private JdbcClient.StatementSpec reviewRuleParams(
+            JdbcClient.StatementSpec statement, String fieldCode, UpdateReviewRuleRequest request) {
+        return statement
+                .param("segment", request.segment())
+                .param("rankNo", request.rankNo())
+                .param("fieldCode", fieldCode)
+                .param("householdSize", request.householdSize())
+                .param("valueState", request.valueState().name())
+                .param("valueNum", request.valueNum())
+                .param("valueText", request.valueText())
+                .param("incomeBasis", request.incomeBasis())
+                .param("addonKind", request.addonKind())
+                .param("childTier", request.childTier())
+                .param("quote", request.quote())
+                .param("quotePage", request.quotePage());
+    }
 
     public long insertRun(long noticeId, String model, String stage, String result,
                           Integer inputTokens, Integer outputTokens, String failureReason) {

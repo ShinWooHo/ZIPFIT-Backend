@@ -3,7 +3,6 @@ package com.example.zipfit.service;
 import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.Notice;
 import com.example.zipfit.domain.NoticeFile;
-import com.example.zipfit.dto.ShNoticeMetadata;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.NoticeFileRepository;
@@ -25,7 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -40,9 +38,6 @@ import static org.mockito.Mockito.when;
 class ShNoticeUploadServiceTest {
 
     private static final String TITLE = "SH 청년주택 입주자 모집";
-    private static final ShNoticeMetadata EMPTY_METADATA =
-            new ShNoticeMetadata(null, null, null, null, null, null, null, null, null, null, null,
-                    null, null, null, null);
     private static final String DETAIL_URL = "https://www.i-sh.co.kr/main/view.do?multi_itm_seq=2&seq=310650";
     // 서비스가 검사하는 PDF 헤더와 원본 바이트 보관을 확인하기 위한 작은 테스트 데이터다.
     private static final byte[] PDF_BYTES = "%PDF-1.7\nSH notice\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
@@ -73,15 +68,7 @@ class ShNoticeUploadServiceTest {
         stubNoticeSave();
         String copiedUrl = "[" + DETAIL_URL + "](" + DETAIL_URL.replace("&", "\\&") + ")";
 
-        var postDate = LocalDateTime.of(2026, 11, 30, 9, 0);
-        var start = postDate.plusDays(3);
-        var end = start.plusDays(1);
-        when(noticeRepository.findById(12L))
-                .thenReturn(java.util.Optional.of(Notice.builder().source("SH").build()));
-        var metadata = new ShNoticeMetadata("국민임대", "서울특별시",
-                postDate.minusDays(1), postDate, end.plusDays(1), start, end, "온라인",
-                "정정공고중", true, 12L, "06", "07", "062", "03");
-        Long noticeId = service.upload(pdf("공고문.pdf", PDF_BYTES), TITLE, copiedUrl, metadata);
+        Long noticeId = service.upload(pdf("공고문.pdf", PDF_BYTES), TITLE, copiedUrl);
         completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
 
         ArgumentCaptor<Notice> notice = ArgumentCaptor.forClass(Notice.class);
@@ -93,21 +80,6 @@ class ShNoticeUploadServiceTest {
         assertThat(notice.getValue().getSource()).isEqualTo("SH");
         assertThat(notice.getValue().getDetailUrl()).isEqualTo(DETAIL_URL);
         assertThat(notice.getValue().getExtractStatus()).isEqualTo(NoticeExtractStatus.REVIEW_REQUIRED);
-        assertThat(notice.getValue().getSupplyType()).isEqualTo(metadata.supplyType());
-        assertThat(notice.getValue().getRegion()).isEqualTo(metadata.region());
-        assertThat(notice.getValue().getNoticeDate()).isEqualTo(metadata.noticeDate());
-        assertThat(notice.getValue().getPostDate()).isEqualTo(metadata.postDate());
-        assertThat(notice.getValue().getCloseDate()).isEqualTo(metadata.closeDate());
-        assertThat(notice.getValue().getApplyStartDate()).isEqualTo(start);
-        assertThat(notice.getValue().getApplyEndDate()).isEqualTo(end);
-        assertThat(notice.getValue().getApplyMethod()).isEqualTo(metadata.applyMethod());
-        assertThat(notice.getValue().getStatus()).isEqualTo("정정공고중");
-        assertThat(notice.getValue().getIsCorrection()).isTrue();
-        assertThat(notice.getValue().getOriginalNoticeId()).isEqualTo(12L);
-        assertThat(notice.getValue().getUppAisTpCd()).isEqualTo("06");
-        assertThat(notice.getValue().getAisTpCd()).isEqualTo("07");
-        assertThat(notice.getValue().getSplInfTpCd()).isEqualTo("062");
-        assertThat(notice.getValue().getCcrCnntSysDsCd()).isEqualTo("03");
         assertThat(file.getValue().getNotice()).isSameAs(notice.getValue());
         assertThat(file.getValue().getFileName()).isEqualTo("공고문.pdf");
         assertThat(file.getValue().getShPdfSha256()).isEqualTo(sha256(PDF_BYTES));
@@ -116,7 +88,7 @@ class ShNoticeUploadServiceTest {
 
     @Test
     void 파일_누락_거절() {
-        assertThatThrownBy(() -> service.upload(null, TITLE, DETAIL_URL, EMPTY_METADATA))
+        assertThatThrownBy(() -> service.upload(null, TITLE, DETAIL_URL))
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.NOTICE_PDF_REQUIRED));
         verifyNoInteractions(noticeRepository, noticeFileRepository);
@@ -124,7 +96,7 @@ class ShNoticeUploadServiceTest {
 
     @Test
     void PDF_헤더_오류_거절() throws IOException {
-        assertThatThrownBy(() -> service.upload(pdf("공고문.pdf", new byte[]{1, 2, 3}), TITLE, DETAIL_URL, EMPTY_METADATA))
+        assertThatThrownBy(() -> service.upload(pdf("공고문.pdf", new byte[]{1, 2, 3}), TITLE, DETAIL_URL))
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_NOTICE_PDF));
         assertThat(storedFiles()).isEmpty();
@@ -160,7 +132,7 @@ class ShNoticeUploadServiceTest {
         when(noticeFileRepository.findLegacyShPdfPaths()).thenReturn(List.of(legacyPdf.toString()));
         stubNoticeSave();
 
-        Long noticeId = service.upload(pdf("공고문.pdf", PDF_BYTES), TITLE, DETAIL_URL, EMPTY_METADATA);
+        Long noticeId = service.upload(pdf("공고문.pdf", PDF_BYTES), TITLE, DETAIL_URL);
         completeTransaction(TransactionSynchronization.STATUS_COMMITTED);
 
         assertThat(noticeId).isEqualTo(42L);
@@ -183,7 +155,7 @@ class ShNoticeUploadServiceTest {
     }
 
     private void assertDuplicate(String fileName) {
-        assertThatThrownBy(() -> service.upload(pdf(fileName, PDF_BYTES), TITLE, DETAIL_URL, EMPTY_METADATA))
+        assertThatThrownBy(() -> service.upload(pdf(fileName, PDF_BYTES), TITLE, DETAIL_URL))
                 .isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.DUPLICATE_SH_NOTICE_PDF));
     }

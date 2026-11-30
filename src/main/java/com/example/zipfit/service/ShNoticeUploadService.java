@@ -2,7 +2,6 @@ package com.example.zipfit.service; // 업무 로직을 두는 패키지
 
 import com.example.zipfit.domain.Notice; // 공고 데이터를 저장할 엔티티
 import com.example.zipfit.domain.NoticeFile; // 첨부파일 정보를 저장할 엔티티
-import com.example.zipfit.dto.ShNoticeMetadata;
 import com.example.zipfit.error.ErrorCode; // 공통 입력 오류 코드를 사용
 import com.example.zipfit.error.exception.BusinessException; // 잘못된 입력을 공통 오류 응답으로 전달
 import com.example.zipfit.repository.NoticeFileRepository; // 첨부파일 정보를 DB에 저장
@@ -48,7 +47,7 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
     private String uploadDirectory; // PDF를 저장할 폴더
 
     @Transactional // 두 DB 저장 중 하나라도 실패하면 함께 롤백 (트랜잭션)
-    public Long upload(MultipartFile file, String title, String detailUrl, ShNoticeMetadata metadata) {
+    public Long upload(MultipartFile file, String title, String detailUrl) { // 업로드를 처리하고 생성된 공고 번호를 반환
         if (file == null || file.isEmpty()) { // 업로드 파일이 없거나 내용이 비어 있는지 검사
             throw new BusinessException(ErrorCode.NOTICE_PDF_REQUIRED); // 화면에 PDF를 선택해 달라는 오류를 보냄
         }
@@ -56,20 +55,6 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
             throw new BusinessException(ErrorCode.INVALID_NOTICE_TITLE); // 제목 오류를 HTTP 400으로 반환
         }
         String validatedDetailUrl = validateDetailUrl(detailUrl); // 복사 형식을 정리하고 SH 공식 공고 링크인지 검사
-        if (metadata.applyStartDate() != null && metadata.applyEndDate() != null
-                && metadata.applyEndDate().isBefore(metadata.applyStartDate())) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
-        boolean correction = Boolean.TRUE.equals(metadata.isCorrection());
-        Long originalNoticeId = metadata.originalNoticeId();
-        if (originalNoticeId != null) {
-            if (!correction) {
-                throw new BusinessException(ErrorCode.INVALID_INPUT);
-            }
-            noticeRepository.findById(originalNoticeId)
-                    .filter(original -> "SH".equals(original.getSource()))
-                    .orElseThrow(() -> new BusinessException(ErrorCode.NOTICE_NOT_FOUND));
-        }
 
         String originalFilename = file.getOriginalFilename(); // 관리자가 선택한 원래 파일명을 읽음
         String fileName = originalFilename == null || originalFilename.isBlank() // 원래 파일명이 비었는지 확인
@@ -90,27 +75,12 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
         if (noticeFileRepository.existsByShPdfSha256(storedPdf.sha256()) || matchesLegacyPdf(storedPdf.path())) { // 신규와 기존 등록 PDF를 확인
             throw new BusinessException(ErrorCode.DUPLICATE_SH_NOTICE_PDF); // 공고 저장 전에 중복 요청을 거절
         }
-        Notice notice = Notice.builder()
+        Notice notice = noticeRepository.save(Notice.builder() // 공고를 DB에 저장해 공고 번호를 발급받음
                 .source("SH") // 출처 기관을 SH로 기록
-                .uppAisTpCd(metadata.uppAisTpCd())
-                .aisTpCd(metadata.aisTpCd())
-                .splInfTpCd(metadata.splInfTpCd())
-                .ccrCnntSysDsCd(metadata.ccrCnntSysDsCd())
                 .title(title.strip()) // 공고 제목을 저장
                 .detailUrl(validatedDetailUrl) // 검사를 통과한 SH 게시글 주소를 저장
-                .supplyType(metadata.supplyType())
-                .region(metadata.region())
-                .noticeDate(metadata.noticeDate())
-                .postDate(metadata.postDate())
-                .closeDate(metadata.closeDate())
-                .applyMethod(metadata.applyMethod())
-                .status(metadata.status())
-                .build();
-        notice.updateFromDetail(metadata.applyStartDate(), metadata.applyEndDate());
-        if (correction) {
-            notice.markCorrection(originalNoticeId);
-        }
-        notice = noticeRepository.save(notice);
+                .build()); // 빌더가 공고 객체를 완성
+
         try { // 동시에 들어온 등록도 DB에서 중복을 확인한다.
             noticeFileRepository.saveAndFlush(NoticeFile.forShUpload(
                     notice, fileName, storedPdf.path().toString(), storedPdf.sha256())); // 첨부 정보의 고유 인덱스를 즉시 검사

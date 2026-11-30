@@ -3,9 +3,9 @@ import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.constant.SuccessCode; // 등록 성공 시 응답 코드와 상태를 선택
 import com.example.zipfit.dto.ApiResponse; // 프로젝트 공통 응답 형식을 사용
 import com.example.zipfit.domain.Notice;
-import com.example.zipfit.dto.ShNoticeMetadata;
+import com.example.zipfit.dto.notice.UpdateReviewRuleRequest;
+import com.example.zipfit.service.NoticeRuleReviewService;
 import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.NoticeExtractRepository;
@@ -26,6 +26,8 @@ import org.springframework.http.ResponseEntity; // HTTP 상태와 응답 본문�
 import org.springframework.web.bind.annotation.PostMapping; // POST 요청을 메서드에 연결
 import org.springframework.web.bind.annotation.GetMapping; // GET 요청을 메서드에 연결
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping; // 컨트롤러의 공통 주소를 지정
 import org.springframework.web.bind.annotation.RequestParam; // 폼의 텍스트 값을 읽음
 import org.springframework.web.bind.annotation.RequestPart; // 폼의 파일 부분을 읽음
@@ -44,8 +46,9 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     private final NoticeFileRepository noticeFileRepository; // 등록된 SH 공고와 PDF 정보를 읽음
     private final NoticeRepository noticeRepository;
     private final NoticeExtractRepository noticeExtractRepository;
+    private final NoticeRuleReviewService noticeRuleReviewService;
 
-    // 검수 목록에는 조건 입력 또는 검수가 필요한 공고가 표시된다.
+    // 검수 목록에는 추출에 실패했거나 자동 검증을 통과하지 못한 공고가 표시된다.
     @GetMapping("/reviews")
     public ResponseEntity<ApiResponse<ReviewPage>> listReviews(
             @RequestParam(defaultValue = "0") @Min(0) int page
@@ -83,6 +86,32 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
         return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_FETCHED, detail);
     }
 
+    @PostMapping(value = "/reviews/{noticeId}/rules", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<RuleCreated>> addRule(
+            @PathVariable @Positive long noticeId,
+            @Valid @RequestBody UpdateReviewRuleRequest request
+    ) {
+        long ruleId = noticeRuleReviewService.addRule(noticeId, request);
+        return ResponseUtil.success(SuccessCode.NOTICE_RULE_CREATED, new RuleCreated(ruleId));
+    }
+
+    public record RuleCreated(long ruleId) {}
+
+    @PutMapping(value = "/rules/{ruleId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<Void>> updateRule(
+            @PathVariable @Positive long ruleId,
+            @Valid @RequestBody UpdateReviewRuleRequest request
+    ) {
+        noticeRuleReviewService.updateRule(ruleId, request);
+        return ResponseUtil.success(SuccessCode.NOTICE_RULE_UPDATED);
+    }
+
+    @PostMapping("/reviews/{noticeId}/approve")
+    public ResponseEntity<ApiResponse<Void>> approveReview(@PathVariable @Positive long noticeId) {
+        noticeRuleReviewService.approveNotice(noticeId);
+        return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_APPROVED);
+    }
+
     @GetMapping("/notices/sh") // 관리자 화면에서 이미 등록한 SH 공고를 조회
     public ResponseEntity<ApiResponse<ShNoticePage>> listShNotices(
             @RequestParam(defaultValue = "0") @Min(0) int page // 페이지를 생략하면 가장 최근 항목을 조회
@@ -98,10 +127,9 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     public ResponseEntity<ApiResponse<UploadResponse>> upload( // 등록 결과를 공통 응답 형식으로 반환
             @RequestPart(value = "file", required = false) MultipartFile file, // 폼의 file을 읽고 누락 여부는 서비스에서 검사
             @RequestParam(value = "title", required = false) String title, // 폼에서 공고 제목을 읽음
-            @RequestParam(value = "detailUrl", required = false) String detailUrl,
-            @Valid @ModelAttribute ShNoticeMetadata metadata
+            @RequestParam(value = "detailUrl", required = false) String detailUrl // 폼에서 SH 공고 게시글 주소를 읽음
     ) { // 아래에서 검증과 저장을 서비스에 요청
-        Long noticeId = uploadService.upload(file, title, detailUrl, metadata);
+        Long noticeId = uploadService.upload(file, title, detailUrl); // PDF와 공고를 저장한 뒤 새 공고 번호를 받음
         return ResponseUtil.success(SuccessCode.NOTICE_UPLOADED, new UploadResponse(noticeId)); // HTTP 201과 생성된 공고 번호를 반환
     }
 

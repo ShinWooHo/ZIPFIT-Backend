@@ -132,10 +132,8 @@ public class Notice {
                    String supplyType,
                    String title,
                    String region,
-                   LocalDateTime noticeDate,
                    LocalDateTime postDate,
                    LocalDateTime closeDate,
-                   String applyMethod,
                    String status,
                    String detailUrl) {
         this.source = source;
@@ -147,15 +145,10 @@ public class Notice {
         this.supplyType = supplyType;
         this.title = title;
         this.region = region;
-        this.noticeDate = noticeDate;
         this.postDate = postDate;
         this.closeDate = closeDate;
-        this.applyMethod = applyMethod;
         this.status = status;
         this.detailUrl = detailUrl;
-        if ("SH".equals(source)) {
-            this.isCorrection = false;
-        }
         this.extractStatus = "SH".equals(source)
                 ? NoticeExtractStatus.REVIEW_REQUIRED
                 : NoticeExtractStatus.PENDING;
