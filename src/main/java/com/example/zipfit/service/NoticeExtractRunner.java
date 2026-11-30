@@ -34,7 +34,7 @@ public class NoticeExtractRunner { // haiku → 실패하면 sonnet → 그래�
     public void run(long noticeId, Path pdf) {
         if (tryOnce(noticeId, pdf, NoticeExtractClient.FIRST_MODEL, "FIRST")) return;
         if (tryOnce(noticeId, pdf, NoticeExtractClient.RETRY_MODEL, "RETRY")) return;
-        repository.updateNotice(noticeId, null, NoticeExtractStatus.REVIEW_REQUIRED.name()); // 둘 다 실패
+        repository.updateNotice(noticeId, null, null, NoticeExtractStatus.REVIEW_REQUIRED.name()); // 둘 다 실패
     }
 
     // 한 모델로 추출하고 저장까지, 검증까지 통과하면 true
@@ -51,6 +51,7 @@ public class NoticeExtractRunner { // haiku → 실패하면 sonnet → 그래�
             NoticeExtractService.SaveResult saved = extractService.save(noticeId, model, stage, result);
             keepRunLog(noticeId, stage, model, (saved.passed() ? "PASS" : "FAIL")
                     + " | 소득: " + saved.incomeSummary()
+                    + " | 신청 방법: " + (saved.applyMethod() == null ? "못 잡음" : saved.applyMethod())
                     + (saved.notFound().isEmpty() ? "" : " | 근거 문구 불일치 " + saved.notFound())
                     + (saved.problems().isEmpty() ? "" : " | 규칙 검사 " + saved.problems()));
             return saved.passed(); // 검증 실패면 false → 다음 모델

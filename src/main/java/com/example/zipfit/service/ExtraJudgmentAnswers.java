@@ -38,6 +38,8 @@ record ExtraJudgmentAnswers(Map<String, ExtraQuestionResponse> questions, Map<St
             case "DATE" -> value.isString() && readDate(value.asString()) != null;
             case "SELECT" -> isOption(question, value);
             case "MULTI" -> isOptionList(question, value);
+            // 거주 지역은 "부산광역시 수영구 광안동"처럼 시·도부터 읍·면·동까지 띄어 쓴 글자로 받는다.
+            case "REGION" -> value.isString() && !value.asString().isBlank() && value.asString().length() <= 100;
             default -> false;
         };
     }
@@ -97,6 +99,7 @@ record ExtraJudgmentAnswers(Map<String, ExtraQuestionResponse> questions, Map<St
             case "NUMBER" -> rule.amount() != null && (equality || minimum || maximum);
             case "DATE" -> expectedDate != null && (equality || minimum || maximum);
             case "SELECT", "MULTI" -> equality && hasOption(question, rule.text());
+            case "REGION" -> equality && rule.text() != null && !rule.text().isBlank();
             default -> false;
         };
         if (!comparable) {
@@ -105,6 +108,10 @@ record ExtraJudgmentAnswers(Map<String, ExtraQuestionResponse> questions, Map<St
         // 두 번째 판정에서는 답변이 더 필요하다는 사유를 계산하기 위해 이 규칙만 충족으로 가정한다.
         if (answer == null) {
             return assumeMissingAnswerMatches ? ELIGIBLE : NEEDS_REVIEW;
+        }
+        // 거주 지역은 공고가 허용한 지역 목록 중 한 곳에 사는지 본다. 시·도를 알아볼 수 없으면 확인 필요다.
+        if ("REGION".equals(question.inputType())) {
+            return ResidenceRegionMatcher.judge(rule.text(), answer.asString());
         }
 
         // 숫자는 소수점을 유지한다. 복수 선택은 요구 코드가 배열에 포함돼야 충족이다.

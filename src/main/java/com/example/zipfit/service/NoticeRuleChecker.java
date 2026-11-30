@@ -231,6 +231,26 @@ public class NoticeRuleChecker {
         return compactSource.contains(String.format("%,d", value.longValueExact()));
     }
 
+    private static final int REGION_TEXT_LENGTH = 200; // eligibility_rule.value_text 칸 길이
+
+    // 거주 지역 조건은 지역 이름이 한 줄에 다 들어 있어야 판정에서 회원 거주지와 비교할 수 있음
+    // (칸 길이를 넘으면 잘려서 뒤쪽 지역에 사는 사람이 불충족으로 나옴)
+    public static List<String> checkRegions(List<NoticeExtraction.Rule> rules) {
+        List<String> problems = new ArrayList<>();
+        for (NoticeExtraction.Rule rule : rules) {
+            if (!"RESIDENCE_REGION_EQ".equals(rule.fieldCode()) || !"VALUE".equals(rule.valueState())) {
+                continue;
+            }
+            String text = rule.text() == null ? "" : rule.text().strip();
+            if (text.isEmpty()) {
+                problems.add("거주 지역 이름이 빔: seg=" + rule.segment());
+            } else if (text.length() > REGION_TEXT_LENGTH) {
+                problems.add("거주 지역 이름이 " + REGION_TEXT_LENGTH + "자를 넘음: seg=" + rule.segment());
+            }
+        }
+        return problems;
+    }
+
     // 값이 완전히 같은 줄은 하나만 남김 (근거 문구·쪽 번호만 다른 줄 포함)
     public static List<NoticeExtraction.Rule> dedupe(List<NoticeExtraction.Rule> rules) {
         Map<List<Object>, NoticeExtraction.Rule> unique = new LinkedHashMap<>();

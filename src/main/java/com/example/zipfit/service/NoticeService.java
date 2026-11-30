@@ -4,6 +4,7 @@ import com.example.zipfit.domain.Notice;
 import com.example.zipfit.dto.notice.*;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
+import com.example.zipfit.repository.NoticeExtractRepository;
 import com.example.zipfit.repository.NoticeFileRepository;
 import com.example.zipfit.repository.NoticeRepository;
 import com.example.zipfit.repository.SupplyUnitRepository;
@@ -27,6 +28,7 @@ public class NoticeService {
     private final NoticeRepository noticeRepository;
     private final SupplyUnitRepository supplyUnitRepository;
     private final NoticeFileRepository noticeFileRepository;
+    private final NoticeExtractRepository noticeExtractRepository;
 
     // 공고 목록을 최신 게시일 순으로 페이지 단위로 조회한다.
     @Transactional(readOnly = true)
@@ -63,13 +65,46 @@ public class NoticeService {
                 .map(NoticeFileResponseDto::from)
                 .toList();
 
-        // 이 공고를 정정한 공고가 있으면 그 번호, 없으면 null
-        Long correctedNoticeId = noticeRepository
-                .findFirstByOriginalNoticeIdOrderByPostDateDesc(noticeId)
-                .map(Notice::getId)
-                .orElse(null);
+        // 이 공고를 정정한 공고가 있으면 가장 최신 판의 번호, 없으면 null
+        Long correctedNoticeId = latestCorrectionId(noticeId);
 
         return NoticeDetailResponseDto.of(notice, correctedNoticeId, supplies, files);
+    }
+
+    // 정정공고는 바로 앞 판을 가리키므로(원공고 <- 1차 정정 <- 2차 정정), 가리키는 공고를 끝까지 따라가 최신 판을 찾는다.
+    Long latestCorrectionId(Long noticeId) {
+        Long latest = null;
+        Long current = noticeId;
+        for (int step = 0; step < 20; step++) { // 잘못 이어진 자료가 있어도 끝없이 돌지 않게 20번까지만
+            Long next = noticeRepository.findFirstByOriginalNoticeIdOrderByPostDateDesc(current)
+                    .map(Notice::getId)
+                    .orElse(null);
+            if (next == null || next.equals(noticeId)) {
+                break;
+            }
+            latest = next;
+            current = next;
+        }
+        return latest;
+    }
+
+    // 공고 하나의 자격 조건(원문 근거·쪽수 포함)을 조회한다.
+    @Transactional(readOnly = true)
+    public NoticeRulesResponseDto getNoticeRules(Long noticeId) {
+        // 없는 번호면 404. 공고는 있는데 조건이 0줄이면 빈 목록과 추출 상태를 그대로 내려준다
+        Notice notice = noticeRepository.findById(noticeId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTICE_NOT_FOUND));
+
+        return new NoticeRulesResponseDto(
+                notice.getId(),
+                notice.getExtractStatus(),
+                noticeExtractRepository.findRules(noticeId));
+    }
+
+    // 지역별 공고 수를 조회한다. 공급 유형은 값이 있을 때만 거른다.
+    @Transactional(readOnly = true)
+    public List<RegionCountResponseDto> getRegionCounts(String supplyType) {
+        return noticeRepository.countByRegion(blankToNull(supplyType));
     }
 
     // 빈 문자열("")이 오면 필터를 끄도록 null로 바꾼다.

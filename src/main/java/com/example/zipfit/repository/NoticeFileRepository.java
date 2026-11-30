@@ -34,11 +34,13 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
                                           Pageable pageable);
 
     // 위와 같되 세부 유형(AIS_TP_CD)으로 고름: 판정 대상 유형의 pdf만 받을 때 사용
+    // 정정공고가 따로 올라온 원공고는 목록에서도 숨기므로 받지 않는다
     @Query("""
             select f from NoticeFile f join f.notice n
             where n.source = 'LH' and n.status <> '접수마감'
               and n.aisTpCd in :aisTypes and f.fileRole in :fileRoles
               and f.serverPath is null and f.id > :afterId
+              and n.id not in (select c.originalNoticeId from Notice c where c.originalNoticeId is not null)
             order by f.id asc
             """)
     List<NoticeFile> findLhPdfsToDownloadByAisTypes(@Param("aisTypes") List<String> aisTypes,
@@ -47,12 +49,14 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
                                                     Pageable pageable);
 
     // 받아 둔 pdf가 있고 아직 추출하지 않은(PENDING) 대상 유형 공고의 pdf를 오래된순으로
+    // 정정공고가 따로 올라온 원공고는 추출하지 않는다 (정정공고 쪽만 추출)
     @Query("""
             select f from NoticeFile f join fetch f.notice n
             where n.source = 'LH' and n.aisTpCd in :aisTypes and f.fileRole in :fileRoles
               and f.serverPath is not null
               and (n.extractStatus is null
                    or n.extractStatus = com.example.zipfit.constant.NoticeExtractStatus.PENDING)
+              and n.id not in (select c.originalNoticeId from Notice c where c.originalNoticeId is not null)
             order by f.id asc
             """)
     List<NoticeFile> findLhPdfsToExtract(@Param("aisTypes") List<String> aisTypes,

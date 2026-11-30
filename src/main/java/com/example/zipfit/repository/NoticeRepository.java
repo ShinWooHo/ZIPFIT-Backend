@@ -2,6 +2,7 @@ package com.example.zipfit.repository;
 
 import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.Notice;
+import com.example.zipfit.dto.notice.RegionCountResponseDto;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -78,4 +79,24 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     Page<Notice> findNoticeList(@Param("supplyType") String supplyType,
                                 @Param("region") String region,
                                 Pageable pageable);
+
+    // 지역별 공고 수 (#10). 세는 대상은 위 목록 조회와 같아야 해서 WHERE 조건을 똑같이 맞춤
+    // SELECT new ...(): 묶은 결과 한 줄을 엔티티가 아니라 응답 record로 바로 만든다
+    // 지역이 비어 있는 공고(SH 등록 공고)는 어느 지역에도 넣을 수 없어 뺀다
+    @Query("""
+            SELECT new com.example.zipfit.dto.notice.RegionCountResponseDto(
+                n.region,
+                SUM(CASE WHEN n.status = '접수마감' THEN 0L ELSE 1L END),
+                COUNT(n))
+            FROM Notice n
+            WHERE (n.uppAisTpCd IS NULL OR n.uppAisTpCd NOT IN ('01', '22'))
+              AND n.id NOT IN (
+                  SELECT c.originalNoticeId FROM Notice c
+                  WHERE c.originalNoticeId IS NOT NULL)
+              AND n.region IS NOT NULL
+              AND (:supplyType IS NULL OR n.supplyType = :supplyType)
+            GROUP BY n.region
+            ORDER BY COUNT(n) DESC, n.region ASC
+            """)
+    List<RegionCountResponseDto> countByRegion(@Param("supplyType") String supplyType);
 }

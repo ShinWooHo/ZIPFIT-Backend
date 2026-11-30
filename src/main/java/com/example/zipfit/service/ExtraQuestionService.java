@@ -76,7 +76,8 @@ public class ExtraQuestionService {
 
         // 날짜와 숫자는 직접 입력한다. 단일 선택과 복수 선택은 화면에 표시할 선택지가 필요하다.
         boolean validOptions = switch (field.getInputType()) {
-            case "DATE", "NUMBER" -> options != null && options.isEmpty();
+            // 거주 지역(REGION)도 글자로 직접 입력하므로 선택지가 없다.
+            case "DATE", "NUMBER", "REGION" -> options != null && options.isEmpty();
             case "SELECT", "MULTI" -> options != null && !options.isEmpty() && hasUniqueOptions(options);
             default -> false;
         };

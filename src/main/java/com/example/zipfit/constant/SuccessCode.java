@@ -25,6 +25,8 @@ public enum SuccessCode {
     NOTICE_REVIEW_FETCHED(HttpStatus.OK, "검수 대상 공고 상세를 조회했습니다."),
     NOTICE_LIST_FETCHED(HttpStatus.OK, "공고 목록을 조회했습니다."),
     NOTICE_DETAIL_FETCHED(HttpStatus.OK, "공고 상세를 조회했습니다."),
+    NOTICE_RULES_FETCHED(HttpStatus.OK, "공고 자격 조건을 조회했습니다."),
+    NOTICE_REGION_COUNTS_FETCHED(HttpStatus.OK, "지역별 공고 수를 조회했습니다."),
     REGIONS_FETCHED(HttpStatus.OK, "지역 목록을 조회했습니다."),
 
     // 회원

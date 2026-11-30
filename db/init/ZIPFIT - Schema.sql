@@ -405,6 +405,42 @@ ALTER TABLE extraction_run
 ALTER TABLE eligibility_rule
     MODIFY segment VARCHAR(50) NULL COMMENT '대상 계층',
     MODIFY income_basis VARCHAR(50) NULL COMMENT '소득 기준 종류';
+
+-- 소득 기준표(100% 월소득, 원). 공고문에서 뽑은 소득 규칙(기준 % + 가산)을 금액으로 계산할 때 쓴다.
+-- 해마다 새 기준이 고시되면 같은 모양으로 8줄(1인~8인)을 추가한다. 코드는 고치지 않는다.
+-- 한 연도는 1인~8인이 모두 있어야 쓰인다. 이미 있는 줄은 금액만 갱신한다.
+-- basis: URBAN_WORKER = 도시근로자 가구원수별 가구당 월평균소득, MEDIAN = 기준 중위소득
+INSERT INTO income_standard (std_year, basis, household_size, amount_100pct)
+VALUES
+    -- 2025년 도시근로자 월평균소득 (공고 3618·3649·3653의 금액표와 대조)
+    (2025, 'URBAN_WORKER', 1, 3813363),
+    (2025, 'URBAN_WORKER', 2, 5866270),
+    (2025, 'URBAN_WORKER', 3, 8168429),
+    (2025, 'URBAN_WORKER', 4, 8802202),
+    (2025, 'URBAN_WORKER', 5, 9326985),
+    (2025, 'URBAN_WORKER', 6, 9906263),
+    (2025, 'URBAN_WORKER', 7, 10485541),
+    (2025, 'URBAN_WORKER', 8, 11064819),
+    -- 2026년 기준 중위소득 (보건복지부 고시 제2025-135호, 공고 3682의 금액표와 대조)
+    (2026, 'MEDIAN', 1, 2564238),
+    (2026, 'MEDIAN', 2, 4199292),
+    (2026, 'MEDIAN', 3, 5359036),
+    (2026, 'MEDIAN', 4, 6494738),
+    (2026, 'MEDIAN', 5, 7556719),
+    (2026, 'MEDIAN', 6, 8555952),
+    (2026, 'MEDIAN', 7, 9515150),
+    (2026, 'MEDIAN', 8, 10474348),
+    -- 2027년 기준 중위소득 (2026.7.28. 중앙생활보장위원회 의결, 보건복지부 누리집 표에서 1~7인 확인. 공고문 표와는 아직 대조 못 함)
+    -- 8인은 표에 없어 7인 + (7인 - 6인)으로 계산함. 2026년 표에서 이 계산이 공고문 금액과 같음을 확인
+    (2027, 'MEDIAN', 1, 2736042),
+    (2027, 'MEDIAN', 2, 4480645),
+    (2027, 'MEDIAN', 3, 5718091),
+    (2027, 'MEDIAN', 4, 6929885),
+    (2027, 'MEDIAN', 5, 8063019),
+    (2027, 'MEDIAN', 6, 9129201),
+    (2027, 'MEDIAN', 7, 10152665),
+    (2027, 'MEDIAN', 8, 11176129)
+ON DUPLICATE KEY UPDATE amount_100pct = VALUES(amount_100pct);
 -- 현재 DB의 컬럼 타입을 확인한다. 신규 DB와 이미 갱신된 DB는 두 컬럼이 VARCHAR(7)이다.
 -- 이전 타입이 남은 DB에서만 ALTER TABLE을 실행한다. DO 0은 테이블을 변경하지 않는다.
 SET
@@ -587,7 +623,45 @@ VALUES
  TRUE,
  '본인 명의 및 세대 합산 자동차 가액을 입력해 주세요.',
  NULL,
- '원')
+ '원'),
+
+-- ------------------------------------------------------------
+-- 9~12. 공고별 추가 질문 (is_basic = FALSE)
+-- 13번은 공고의 검증된 조건이 이 입력 코드와 연결돼 있을 때만 질문을 내려 준다.
+-- 회원의 혼인 여부와 상관없이 공고에 자녀 조건이 있으면 자녀 질문이 나온다(한부모가족 등).
+-- REGION: 시·도, 시·군·구, 읍·면·동을 띄어 쓴 글자로 받는다. 선택지는 두지 않는다.
+-- ------------------------------------------------------------
+('MINOR_CHILD_COUNT',
+ '미성년 자녀 수',
+ 'NUMBER',
+ FALSE,
+ '미성년 자녀는 몇 명인가요? 태아도 포함하고, 없으면 0을 입력해 주세요.',
+ NULL,
+ '명'),
+
+('YOUNGEST_CHILD_BIRTH_DATE',
+ '막내 자녀 출생일',
+ 'DATE',
+ FALSE,
+ '막내 자녀의 출생일을 입력해 주세요. 태아는 출산 예정일을 입력하고, 자녀가 없으면 비워 두세요.',
+ NULL,
+ NULL),
+
+('SUBSCRIPTION_PAYMENT_COUNT',
+ '청약통장 납입 횟수',
+ 'NUMBER',
+ FALSE,
+ '청약통장(주택청약종합저축·청약저축)에 몇 회 납입했나요? 가입하지 않았으면 0을 입력해 주세요.',
+ NULL,
+ '회'),
+
+('RESIDENCE_REGION',
+ '거주 지역',
+ 'REGION',
+ FALSE,
+ '주민등록상 거주지를 시·도, 시·군·구, 읍·면·동 순서로 입력해 주세요. 예: 부산광역시 수영구 광안동',
+ NULL,
+ NULL)
 
 -- ------------------------------------------------------------
 -- 중복 등록 방지
@@ -604,6 +678,36 @@ VALUES (is_basic), question_template =
 VALUES (question_template), choice_options =
 VALUES (choice_options), unit =
 VALUES (unit);
+
+-- 공고별 추가 질문의 확인 방법 안내. 회원이 값을 모를 때 어디서 확인하는지 알려 주는 자료다(입력 도움 대화).
+-- check_source에는 무엇을 어디까지 확인했는지 적는다. 사이트에 다시 접속해 확인하면 checked_on을 그 날짜로 바꾼다.
+UPDATE input_field
+SET check_method = '대법원 전자가족관계등록시스템(efamily.scourt.go.kr) 또는 정부24(www.gov.kr)에서 가족관계증명서를 발급받아 자녀를 확인한다. 공고가 태아를 포함한다고 적은 경우 태아도 자녀 1명으로 세며, 병원에서 받은 임신진단서(임신확인서)로 확인한다.',
+    check_url = 'https://efamily.scourt.go.kr',
+    check_source = '전자가족관계등록시스템의 증명서발급 메뉴(가족관계증명서·기본증명서)를 사이트에 접속해 확인. 가족관계증명서·임신진단서 제출은 LH 공고문 10건의 제출서류에서 확인',
+    checked_on = '2026-11-29'
+WHERE input_code = 'MINOR_CHILD_COUNT';
+
+UPDATE input_field
+SET check_method = '대법원 전자가족관계등록시스템(efamily.scourt.go.kr)에서 가족관계증명서나 자녀의 기본증명서를 발급받아 출생일을 확인한다. 같은 세대에 사는 자녀는 주민등록표 등본에서도 볼 수 있다. 태아는 임신진단서(임신확인서)에 적힌 출산 예정일을 입력한다.',
+    check_url = 'https://efamily.scourt.go.kr',
+    check_source = '전자가족관계등록시스템의 증명서발급 메뉴(가족관계증명서·기본증명서)를 사이트에 접속해 확인. 임신진단서에 출산 예정일이 적히는지는 확인하지 못함',
+    checked_on = '2026-11-29'
+WHERE input_code = 'YOUNGEST_CHILD_BIRTH_DATE';
+
+UPDATE input_field
+SET check_method = '청약홈(www.applyhome.co.kr)에 로그인해 청약자격확인 → 청약통장 → 순위확인서 발급에서 납입 횟수를 확인한다. 가입한 은행의 앱이나 통장에서도 볼 수 있다. 연체하거나 건너뛴 달은 인정 횟수에서 빠질 수 있다.',
+    check_url = 'https://www.applyhome.co.kr',
+    check_source = '청약홈의 청약자격확인 메뉴(청약통장 가입내역, 순위확인서 발급)를 사이트에 접속해 확인. 순위확인서에 납입 횟수가 나온다는 것은 로그인이 필요해 블로그 글로만 확인',
+    checked_on = '2026-11-29'
+WHERE input_code = 'SUBSCRIPTION_PAYMENT_COUNT';
+
+UPDATE input_field
+SET check_method = '정부24(www.gov.kr)에서 주민등록표 등본을 발급받아 현재 주민등록 주소를 확인한다. 공고는 모집공고일 현재 주민등록이 되어 있는 주소를 본다.',
+    check_url = 'https://www.gov.kr',
+    check_source = '정부24의 주민등록표 등본(초본) 교부 안내에서 인터넷 신청이 되는 것을 사이트에 접속해 확인. 주민등록 주소 기준은 LH 공고문의 거주 지역 조건 문구에서 확인',
+    checked_on = '2026-11-29'
+WHERE input_code = 'RESIDENCE_REGION';
 
 -- 15번 기본 판정의 조건 코드를 대응하는 프로필 입력 항목과 연결한다.
 -- 각 행은 (공고 조건 코드, 사람이 읽는 이름, 비교할 입력 항목 코드) 순서다.
@@ -633,6 +737,19 @@ INSERT INTO rule_field (field_code, label, input_code) VALUES
     -- 회원가입에서 받은 값으로 평가하므로 가입 후 입력 항목에는 연결하지 않는다.
     ('MARITAL_STATUS_EQ', '혼인 여부', NULL),
     ('MARRIAGE_DURATION_MONTHS_MAX', '혼인 기간 상한(개월)', NULL),
+    -- 공고별 추가 질문(13번)의 답과 비교한다. 태아도 자녀 1명으로 센다.
+    ('MINOR_CHILD_COUNT_MIN', '미성년 자녀 수 하한', 'MINOR_CHILD_COUNT'),
+    ('MINOR_CHILD_COUNT_MAX', '미성년 자녀 수 상한', 'MINOR_CHILD_COUNT'),
+    -- value_text에 YYYY-MM-DD를 저장한다. 막내 자녀가 이 날짜 이후에 태어났으면 충족이다.
+    -- 공고의 "6세 이하 자녀", "2년 이내 출산" 조건을 추출할 때 모집공고일 기준 날짜로 바꿔 넣는다. 태아는 출산 예정일로 답한다.
+    ('YOUNGEST_CHILD_BIRTH_DATE_MIN', '막내 자녀 출생일(이 날짜 이후)', 'YOUNGEST_CHILD_BIRTH_DATE'),
+    ('SUBSCRIPTION_PAYMENT_COUNT_MIN', '청약통장 납입 횟수 하한', 'SUBSCRIPTION_PAYMENT_COUNT'),
+    -- value_text에 "부산광역시 수영구, 부산광역시 해운대구"처럼 지역 이름을 쉼표로 이어 저장한다. 그중 한 곳에 살면 충족이다.
+    ('RESIDENCE_REGION_EQ', '거주 지역', 'RESIDENCE_REGION'),
+    -- 해당하는 사람만 신청이 막히는 제한 사유(외국인, 불법양도·전대 이력, 중복 신청 등). 회원 입력과 비교하지 않는 안내용 조건이다.
+    ('EXCLUSION', '신청 제한 사유', NULL),
+    -- 신청을 막지 않는 안내(무주택 완화·예외, 입주 전까지 청약통장 가입 증명 등). 판정에서는 통과로 본다.
+    ('INFO', '참고 사항', NULL),
     -- 목록에 없는 조건은 비교할 입력이 없어 확인 필요로 판정한다.
     ('OTHER', '기타 조건', NULL)
 -- 기존 조건 코드와 충돌하면 같은 키를 대입해 저장된 이름과 입력 매핑을 보존한다.

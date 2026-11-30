@@ -34,16 +34,36 @@ Authorization: Bearer {{token}}
 GET http://localhost:8080/notices
 
 
-### #8 상세 (공급정보 4건, 첨부 6건 있는 공고)
-GET http://localhost:8080/notices/3596
+### #8 상세 (공급정보 3건, 첨부 5건 있는 공고)
+GET http://localhost:8080/notices/5613
 Authorization: Bearer {{token}}
 
-### #8 정정된 원공고 → correctedNoticeId에 3494가 나와야 정상
-GET http://localhost:8080/notices/3503
+### #8 두 번 정정된 원공고 → correctedNoticeId에 가장 최신 판인 5565가 나와야 정상 (5626 <- 5624 <- 5565)
+GET http://localhost:8080/notices/5626
 Authorization: Bearer {{token}}
 
 ### #8 없는 공고 → 404 NOTICE_NOT_FOUND
 GET http://localhost:8080/notices/999999
+Authorization: Bearer {{token}}
+
+### #9 자격 조건 (조건 45줄, 원문 근거·쪽수 포함. 거주 지역·참고 사항 줄이 있는 공고)
+GET http://localhost:8080/notices/5644/rules
+Authorization: Bearer {{token}}
+
+### #9 추출하지 않는 공고(정정공고가 따로 올라온 원공고) → extractStatus PENDING, rules는 빈 목록
+GET http://localhost:8080/notices/5626/rules
+Authorization: Bearer {{token}}
+
+### #9 없는 공고 → 404 NOTICE_NOT_FOUND
+GET http://localhost:8080/notices/999999/rules
+Authorization: Bearer {{token}}
+
+### #10 지역별 공고 수
+GET http://localhost:8080/notices/region-counts
+Authorization: Bearer {{token}}
+
+### #10 유형 필터
+GET http://localhost:8080/notices/region-counts?supplyType=행복주택
 Authorization: Bearer {{token}}
 
 ### 잘못된 값 → 전부 400 INVALID_INPUT이어야 정상

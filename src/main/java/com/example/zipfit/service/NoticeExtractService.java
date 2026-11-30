@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.stream.Collectors;
 
+import com.example.zipfit.repository.IncomeStandardRepository;
 import com.example.zipfit.repository.NoticeExtractRepository;
 import com.example.zipfit.client.NoticeExtractClient;
 import com.example.zipfit.constant.NoticeExtractStatus;
@@ -37,13 +38,42 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
     private final NoticeExtractClient client; // 클로드 호출
     private final JsonMapper jsonMapper; // json 글자 자바객체로 변환
     private final NoticeExtractRepository repository; // 추출 기록·규칙 저장
+    private final IncomeStandardRepository incomeStandardRepository; // 소득 기준표
 
     // 추출 결과 및 토큰 사용량
     public record ExtractResult(NoticeExtraction extraction, List<NoticePdfTextExtractor.PageText> pages,
                                 int inputTokens, int outputTokens, String rawJson){}
 
     // 저장 결과: 통과 여부와, 통과하지 못한 이유, 소득 줄 요약(비고용)
-    public record SaveResult(boolean passed, List<String> notFound, List<String> problems, String incomeSummary) {}
+    // applyMethod는 저장한 신청 방법 글자, 공고문에 없거나 근거 문구를 못 찾았으면 null
+    public record SaveResult(boolean passed, List<String> notFound, List<String> problems, String incomeSummary,
+                             String applyMethod) {}
+
+    // 신청 방법 코드 -> 화면에 보여 줄 이름. 저장할 때 이 순서로 이어 붙임
+    private static final Map<String, String> APPLY_METHOD_NAMES = applyMethodNames();
+
+    private static Map<String, String> applyMethodNames() {
+        Map<String, String> names = new LinkedHashMap<>();
+        names.put("ONLINE", "인터넷");
+        names.put("MOBILE", "모바일");
+        names.put("VISIT", "방문");
+        names.put("MAIL", "우편");
+        return names;
+    }
+
+    // 모델이 고른 신청 방법을 "인터넷, 모바일"처럼 저장할 글자로 바꿈
+    // 근거 문구가 원문에 없으면 믿을 수 없어서 null (저장하지 않음). 조건이 아니라 안내 정보라 통과 여부에는 넣지 않음
+    static String applyMethodText(NoticeExtraction extraction, String compactSource) {
+        List<String> methods = orEmpty(extraction.applyMethods());
+        if (methods.isEmpty() || !isQuoted(extraction.applyMethodQuote(), compactSource)) {
+            return null;
+        }
+        String text = APPLY_METHOD_NAMES.entrySet().stream()
+                .filter(e -> methods.contains(e.getKey()))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.joining(", "));
+        return text.isEmpty() ? null : text;
+    }
 
     // 저장 전에 정리한 결과: 계층 번호를 이름으로 바꾼 조건 줄, 금액으로 펼친 소득 줄, 걸린 문제
     record Prepared(List<NoticeExtraction.Rule> rules, List<IncomeRuleExpander.Row> incomeRows,
@@ -118,7 +148,7 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
     }
 
     // 모델 답을 저장할 줄로 정리하고 검증함 (DB는 건드리지 않음)
-    static Prepared prepare(NoticeExtraction extraction, String source) {
+    static Prepared prepare(NoticeExtraction extraction, String source, IncomeBaseTable incomeTable) {
         List<String> problems = new ArrayList<>();
         Map<String, String> names = segmentNames(extraction.segments(), problems);
 
@@ -127,6 +157,9 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                         r.rankNo(), r.householdSize(), r.childTier(), r.incomeBasis(), r.valueState(),
                         r.number(), r.unit(), r.text(), r.quote(), r.quotePage()))
                 .toList()); // 똑같은 줄은 한 번만 저장
+        rules = addChildCount(rules);
+        rules = childAgeToBirthDate(rules, toNoticeDate(extraction.noticeDate()));
+        rules = rankOnlyToInfo(rules);
 
         List<NoticeExtraction.IncomeRule> incomeRules = orEmpty(extraction.incomeRules()).stream()
                 .map(r -> new NoticeExtraction.IncomeRule(resolveSegment(r.segment(), names, problems),
@@ -136,7 +169,7 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                 .toList();
         List<IncomeRuleExpander.Row> incomeRows = new ArrayList<>();
         for (NoticeExtraction.IncomeRule incomeRule : incomeRules) {
-            IncomeRuleExpander.Result expanded = IncomeRuleExpander.expand(incomeRule, source);
+            IncomeRuleExpander.Result expanded = IncomeRuleExpander.expand(incomeRule, source, incomeTable);
             incomeRows.addAll(expanded.rows());
             problems.addAll(expanded.problems());
         }
@@ -156,7 +189,77 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         problems.addAll(NoticeRuleChecker.checkChildTiers(rules, incomeRules));
         problems.addAll(NoticeRuleChecker.checkConflictingChoices(rules));
         problems.addAll(NoticeRuleChecker.checkLimitAmounts(rules, source));
+        problems.addAll(NoticeRuleChecker.checkRegions(rules));
         return new Prepared(rules, incomeRows, notFound, problems);
+    }
+
+    // 막내 자녀 나이 조건을 "이 날짜 이후 출생" 조건으로 바꿔 저장함. 회원에게 나이가 아니라 출생일을 받기 때문
+    // (나이는 시간이 지나면 달라져서, 저장해 둔 답을 다음 공고에 다시 쓸 수 없음. 태아는 출산 예정일로 답함)
+    // N세 이하: 기준일에 아직 만 N+1세가 되지 않은 자녀 → (기준일 - (N+1)년)의 다음 날 이후 출생
+    // N년 이내 출산: (기준일 - N년) 이후 출생
+    // 기준일은 모집공고일로 봄. 공고가 신청일 기준으로 적은 경우 그 사이 날짜만큼 차이가 날 수 있음
+    // 모집공고일이나 나이를 알 수 없으면 날짜를 만들 수 없어 기타 조건으로 남김(판정에서 확인 필요)
+    static List<NoticeExtraction.Rule> childAgeToBirthDate(List<NoticeExtraction.Rule> rules, LocalDateTime noticeDate) {
+        return rules.stream().map(rule -> {
+            if (!"YOUNGEST_CHILD_AGE_MAX".equals(rule.fieldCode()) || !"VALUE".equals(rule.valueState())) {
+                return rule;
+            }
+            boolean years = rule.unit() != null && rule.unit().strip().equals("년");
+            BigDecimal number = rule.number();
+            boolean whole = number != null && number.signum() >= 0 && number.stripTrailingZeros().scale() <= 0
+                    && number.compareTo(BigDecimal.valueOf(150)) <= 0;
+            if (noticeDate == null || !whole) {
+                String limit = number == null ? "" : number.stripTrailingZeros().toPlainString();
+                return new NoticeExtraction.Rule("OTHER", rule.segment(), rule.rankNo(), null, null, null, "VALUE",
+                        number, rule.unit(), "막내 자녀 " + limit + (years ? "년 이내 출생" : "세 이하"),
+                        rule.quote(), rule.quotePage());
+            }
+            int n = number.intValueExact();
+            LocalDate base = noticeDate.toLocalDate();
+            LocalDate from = years ? base.minusYears(n) : base.minusYears(n + 1L).plusDays(1);
+            return new NoticeExtraction.Rule("YOUNGEST_CHILD_BIRTH_DATE_MIN", rule.segment(), rule.rankNo(),
+                    null, null, null, "VALUE", null, null, from.toString(), rule.quote(), rule.quotePage());
+        }).toList();
+    }
+
+    // 순위를 가르는 거주 지역·청약통장 납입 횟수는 신청 자격이 아니라 당첨 우선순위임
+    // (1순위 해당 지역 거주, 2순위 연접 지역, 그 밖은 다음 순위처럼 순위 밖이어도 신청은 할 수 있음)
+    // 판정은 어느 순위도 충족하지 못하면 신청 불가로 보므로, 이런 줄은 비교 조건이 아니라 참고 사항(INFO)으로 저장함
+    private static final Set<String> RANK_ONLY_FIELDS = Set.of("RESIDENCE_REGION_EQ", "SUBSCRIPTION_PAYMENT_COUNT_MIN");
+
+    static List<NoticeExtraction.Rule> rankOnlyToInfo(List<NoticeExtraction.Rule> rules) {
+        return rules.stream().map(rule -> {
+            if (rule.rankNo() == null || !RANK_ONLY_FIELDS.contains(rule.fieldCode())
+                    || !"VALUE".equals(rule.valueState())) {
+                return rule;
+            }
+            String text = "RESIDENCE_REGION_EQ".equals(rule.fieldCode())
+                    ? rule.text() + " 거주"
+                    : "청약통장 " + (rule.number() == null ? "" : rule.number().stripTrailingZeros().toPlainString())
+                            + "회 이상 납입";
+            // 순위 칸은 비워서 순위 묶음의 충족 여부에 끼지 않게 하고, 몇 순위 기준인지는 글자로 남김
+            return new NoticeExtraction.Rule("INFO", rule.segment(), null, null, null, null, "VALUE",
+                    null, null, rule.rankNo() + "순위: " + text, rule.quote(), rule.quotePage());
+        }).toList();
+    }
+
+    // 자녀 나이 조건만 있고 자녀 수 조건이 없으면 "자녀 1명 이상" 줄을 같이 저장함
+    // 자녀가 없는 사람은 나이 질문에 답할 수 없어서, 자녀 수 0명으로 불충족을 가릴 수 있게 하려고
+    static List<NoticeExtraction.Rule> addChildCount(List<NoticeExtraction.Rule> rules) {
+        List<NoticeExtraction.Rule> result = new ArrayList<>(rules);
+        for (NoticeExtraction.Rule rule : rules) {
+            if (!"YOUNGEST_CHILD_AGE_MAX".equals(rule.fieldCode()) || !"VALUE".equals(rule.valueState())) {
+                continue;
+            }
+            boolean hasCount = result.stream().anyMatch(r -> "MINOR_CHILD_COUNT_MIN".equals(r.fieldCode())
+                    && java.util.Objects.equals(r.segment(), rule.segment())
+                    && java.util.Objects.equals(r.rankNo(), rule.rankNo()));
+            if (!hasCount) {
+                result.add(new NoticeExtraction.Rule("MINOR_CHILD_COUNT_MIN", rule.segment(), rule.rankNo(),
+                        null, null, null, "VALUE", BigDecimal.ONE, "명", null, rule.quote(), rule.quotePage()));
+            }
+        }
+        return result;
     }
 
     private static <T> List<T> orEmpty(List<T> list) {
@@ -233,7 +336,9 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                 .map(NoticePdfTextExtractor.PageText::text)
                 .reduce("", String::concat)); // 원문 전체를 공백 없이 한 덩어리로
 
-        Prepared prepared = prepare(result.extraction(), source);
+        // 소득 기준표는 DB에서 읽는다. 표에 줄을 추가하면 다음 추출부터 바로 쓰임
+        IncomeBaseTable incomeTable = new IncomeBaseTable(incomeStandardRepository.findAll());
+        Prepared prepared = prepare(result.extraction(), source, incomeTable);
         if (!prepared.notFound().isEmpty()) {
             log.warn("근거 문구 불일치 noticeId={} model={} {}건: {}",
                     noticeId, model, prepared.notFound().size(), prepared.notFound()); // 왜 FAIL인지 보려고
@@ -267,11 +372,14 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         }
 
         NoticeExtractStatus status = passed ? NoticeExtractStatus.APPROVED : NoticeExtractStatus.REVIEW_REQUIRED;
+        String applyMethod = applyMethodText(result.extraction(), source);
         repository.updateNotice(noticeId,
                 toNoticeDate(result.extraction().noticeDate()),
+                applyMethod,
                 status.name()); // 통과면 판정에 사용, 아니면 관리자 확인
 
-        return new SaveResult(passed, prepared.notFound(), prepared.problems(), incomeSummary(prepared.incomeRows()));
+        return new SaveResult(passed, prepared.notFound(), prepared.problems(), incomeSummary(prepared.incomeRows()),
+                applyMethod);
     }
 
     // 소득 줄이 어떻게 저장됐는지 한 줄로: 기준 없음 / 금액 줄(확인·미확인) / 확인 필요

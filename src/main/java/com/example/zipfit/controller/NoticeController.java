@@ -5,6 +5,8 @@ import com.example.zipfit.dto.ApiResponse;
 import com.example.zipfit.dto.input.ExtraQuestionResponse;
 import com.example.zipfit.dto.notice.NoticeDetailResponseDto;
 import com.example.zipfit.dto.notice.NoticePageResponseDto;
+import com.example.zipfit.dto.notice.NoticeRulesResponseDto;
+import com.example.zipfit.dto.notice.RegionCountResponseDto;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.service.ExtraQuestionService;
@@ -25,7 +27,7 @@ import jakarta.validation.constraints.Positive;
 import java.util.List;
 
 /**
- * 공고 API. 목록·상세(#7, #8)와 공고별 추가 질문 조회
+ * 공고 API. 목록·상세·자격 조건·지역별 수(#7~#10)와 공고별 추가 질문 조회
  * 로그인한 사용자만 호출 가능
  */
 @RestController
@@ -58,6 +60,30 @@ public class NoticeController {
         return ResponseUtil.success(
                 SuccessCode.NOTICE_DETAIL_FETCHED,
                 noticeService.getNoticeDetail(noticeId)
+        );
+    }
+
+    // #9 공고 자격 조건. 조건마다 원문 근거 문구와 쪽수 포함
+    @GetMapping("/{noticeId}/rules")
+    public ResponseEntity<ApiResponse<NoticeRulesResponseDto>> getNoticeRules(
+            @PathVariable("noticeId")
+            @Positive Long noticeId
+    ) {
+        return ResponseUtil.success(
+                SuccessCode.NOTICE_RULES_FETCHED,
+                noticeService.getNoticeRules(noticeId)
+        );
+    }
+
+    // #10 지역별 공고 수. 유형은 선택
+    // 주소가 /notices/{noticeId}와 겹쳐 보이지만, 스프링은 글자가 정확히 맞는 주소를 먼저 고른다
+    @GetMapping("/region-counts")
+    public ResponseEntity<ApiResponse<List<RegionCountResponseDto>>> getRegionCounts(
+            @RequestParam(name = "supplyType", required = false) String supplyType
+    ) {
+        return ResponseUtil.success(
+                SuccessCode.NOTICE_REGION_COUNTS_FETCHED,
+                noticeService.getRegionCounts(supplyType)
         );
     }
 
