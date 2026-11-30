@@ -3,8 +3,12 @@ import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.constant.SuccessCode; // 등록 성공 시 응답 코드와 상태를 선택
 import com.example.zipfit.dto.ApiResponse; // 프로젝트 공통 응답 형식을 사용
 import com.example.zipfit.domain.Notice;
+import com.example.zipfit.dto.notice.UpdateReviewRuleRequest;
+import com.example.zipfit.service.NoticeRuleReviewService;
+import jakarta.validation.Valid;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
+import com.example.zipfit.jwt.JwtPrincipal;
 import com.example.zipfit.repository.NoticeExtractRepository;
 import com.example.zipfit.repository.NoticeExtractRepository.ExtractionRunSummary;
 import com.example.zipfit.repository.NoticeExtractRepository.ReviewRule;
@@ -20,9 +24,12 @@ import org.springframework.data.domain.PageRequest; // 조회할 페이지 번�
 import org.springframework.data.domain.Slice; // 현재 페이지와 다음 페이지 존재 여부를 읽음
 import org.springframework.http.MediaType; // 파일 업로드 요청 형식을 지정
 import org.springframework.http.ResponseEntity; // HTTP 상태와 응답 본문을 함께 반환
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping; // POST 요청을 메서드에 연결
 import org.springframework.web.bind.annotation.GetMapping; // GET 요청을 메서드에 연결
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping; // 컨트롤러의 공통 주소를 지정
 import org.springframework.web.bind.annotation.RequestParam; // 폼의 텍스트 값을 읽음
 import org.springframework.web.bind.annotation.RequestPart; // 폼의 파일 부분을 읽음
@@ -41,6 +48,7 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     private final NoticeFileRepository noticeFileRepository; // 등록된 SH 공고와 PDF 정보를 읽음
     private final NoticeRepository noticeRepository;
     private final NoticeExtractRepository noticeExtractRepository;
+    private final NoticeRuleReviewService noticeRuleReviewService;
 
     // 검수 목록에는 추출에 실패했거나 자동 검증을 통과하지 못한 공고가 표시된다.
     @GetMapping("/reviews")
@@ -78,6 +86,36 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
                 noticeExtractRepository.findReviewRules(noticeId)
         );
         return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_FETCHED, detail);
+    }
+
+    @PostMapping(value = "/reviews/{noticeId}/rules", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<RuleCreated>> addRule(
+            @PathVariable @Positive long noticeId,
+            @Valid @RequestBody UpdateReviewRuleRequest request
+    ) {
+        long ruleId = noticeRuleReviewService.addRule(noticeId, request);
+        return ResponseUtil.success(SuccessCode.NOTICE_RULE_CREATED, new RuleCreated(ruleId));
+    }
+
+    public record RuleCreated(long ruleId) {}
+
+    @PutMapping(value = "/rules/{ruleId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<Void>> updateRule(
+            @PathVariable @Positive long ruleId,
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @Valid @RequestBody UpdateReviewRuleRequest request
+    ) {
+        noticeRuleReviewService.updateRule(ruleId, principal.userId(), request);
+        return ResponseUtil.success(SuccessCode.NOTICE_RULE_UPDATED);
+    }
+
+    @PostMapping("/reviews/{noticeId}/approve")
+    public ResponseEntity<ApiResponse<Void>> approveReview(
+            @PathVariable @Positive long noticeId,
+            @AuthenticationPrincipal JwtPrincipal principal
+    ) {
+        noticeRuleReviewService.approveNotice(noticeId, principal.userId());
+        return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_APPROVED);
     }
 
     @GetMapping("/notices/sh") // 관리자 화면에서 이미 등록한 SH 공고를 조회

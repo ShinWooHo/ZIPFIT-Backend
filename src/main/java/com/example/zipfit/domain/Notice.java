@@ -149,7 +149,9 @@ public class Notice {
         this.closeDate = closeDate;
         this.status = status;
         this.detailUrl = detailUrl;
-        this.extractStatus = NoticeExtractStatus.PENDING;
+        this.extractStatus = "SH".equals(source)
+                ? NoticeExtractStatus.REVIEW_REQUIRED
+                : NoticeExtractStatus.PENDING;
     }
 
     /**

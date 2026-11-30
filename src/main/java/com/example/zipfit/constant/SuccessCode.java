@@ -23,6 +23,9 @@ public enum SuccessCode {
     SH_NOTICES_FETCHED(HttpStatus.OK, "등록한 SH 공고를 조회했습니다."), // 등록 내역 조회에 성공하면 HTTP 200을 반환
     NOTICE_REVIEWS_FETCHED(HttpStatus.OK, "검수 대상 공고를 조회했습니다."),
     NOTICE_REVIEW_FETCHED(HttpStatus.OK, "검수 대상 공고 상세를 조회했습니다."),
+    NOTICE_RULE_CREATED(HttpStatus.CREATED, "공고 자격 조건을 등록했습니다."),
+    NOTICE_RULE_UPDATED(HttpStatus.OK, "공고 자격 조건을 수정했습니다."),
+    NOTICE_REVIEW_APPROVED(HttpStatus.OK, "공고 검수를 승인했습니다."),
     NOTICE_LIST_FETCHED(HttpStatus.OK, "공고 목록을 조회했습니다."),
     NOTICE_DETAIL_FETCHED(HttpStatus.OK, "공고 상세를 조회했습니다."),
     NOTICE_RULES_FETCHED(HttpStatus.OK, "공고 자격 조건을 조회했습니다."),
