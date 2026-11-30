@@ -140,6 +140,13 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .query(Long.class).optional().isPresent();
     }
 
+    // SH 공고인지 (SH는 추출 검증을 통과해도 항상 관리자 검수를 거친다)
+    public boolean isShNotice(long noticeId) {
+        return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM notice WHERE notice_id = :noticeId AND source = 'SH')")
+                .param("noticeId", noticeId)
+                .query(Boolean.class).single();
+    }
+
     public boolean hasRules(long noticeId) {
         return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM eligibility_rule WHERE notice_id = :noticeId)")
                 .param("noticeId", noticeId)

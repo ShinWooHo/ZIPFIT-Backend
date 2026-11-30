@@ -149,9 +149,8 @@ public class Notice {
         this.closeDate = closeDate;
         this.status = status;
         this.detailUrl = detailUrl;
-        this.extractStatus = "SH".equals(source)
-                ? NoticeExtractStatus.REVIEW_REQUIRED
-                : NoticeExtractStatus.PENDING;
+        // LH · SH 모두 처음엔 추출 대기(PENDING). SH는 등록 직후 AI 추출이 돌고, 끝나면 항상 검수 필요가 된다.
+        this.extractStatus = NoticeExtractStatus.PENDING;
     }
 
     /**
