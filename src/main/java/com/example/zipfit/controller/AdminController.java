@@ -8,6 +8,7 @@ import com.example.zipfit.service.NoticeRuleReviewService;
 import jakarta.validation.Valid;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
+import com.example.zipfit.jwt.JwtPrincipal;
 import com.example.zipfit.repository.NoticeExtractRepository;
 import com.example.zipfit.repository.NoticeExtractRepository.ExtractionRunSummary;
 import com.example.zipfit.repository.NoticeExtractRepository.ReviewRule;
@@ -23,6 +24,7 @@ import org.springframework.data.domain.PageRequest; // 조회할 페이지 번�
 import org.springframework.data.domain.Slice; // 현재 페이지와 다음 페이지 존재 여부를 읽음
 import org.springframework.http.MediaType; // 파일 업로드 요청 형식을 지정
 import org.springframework.http.ResponseEntity; // HTTP 상태와 응답 본문을 함께 반환
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping; // POST 요청을 메서드에 연결
 import org.springframework.web.bind.annotation.GetMapping; // GET 요청을 메서드에 연결
 import org.springframework.web.bind.annotation.PathVariable;
@@ -100,15 +102,19 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     @PutMapping(value = "/rules/{ruleId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<Void>> updateRule(
             @PathVariable @Positive long ruleId,
+            @AuthenticationPrincipal JwtPrincipal principal,
             @Valid @RequestBody UpdateReviewRuleRequest request
     ) {
-        noticeRuleReviewService.updateRule(ruleId, request);
+        noticeRuleReviewService.updateRule(ruleId, principal.userId(), request);
         return ResponseUtil.success(SuccessCode.NOTICE_RULE_UPDATED);
     }
 
     @PostMapping("/reviews/{noticeId}/approve")
-    public ResponseEntity<ApiResponse<Void>> approveReview(@PathVariable @Positive long noticeId) {
-        noticeRuleReviewService.approveNotice(noticeId);
+    public ResponseEntity<ApiResponse<Void>> approveReview(
+            @PathVariable @Positive long noticeId,
+            @AuthenticationPrincipal JwtPrincipal principal
+    ) {
+        noticeRuleReviewService.approveNotice(noticeId, principal.userId());
         return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_APPROVED);
     }
 

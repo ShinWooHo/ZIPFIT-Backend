@@ -85,7 +85,7 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                              BigDecimal valueNum, String valueText, String incomeBasis, String addonKind,
                              Integer childTier, String quote, Integer quotePage, Boolean verified) {}
 
-    public boolean lockReviewRule(long ruleId) {
+    public Optional<Long> lockReviewRule(long ruleId) {
         return jdbcClient.sql("""
                 SELECT n.notice_id
                 FROM notice n
@@ -95,7 +95,38 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 """)
                 .param("ruleId", ruleId)
                 .param("status", NoticeExtractStatus.REVIEW_REQUIRED.name())
-                .query(Long.class).optional().isPresent();
+                .query(Long.class).optional();
+    }
+
+    public Map<String, Object> findReviewRuleValues(long ruleId) {
+        return jdbcClient.sql("""
+                SELECT segment, rank_no AS rankNo, field_code AS fieldCode,
+                       household_size AS householdSize, value_state AS valueState,
+                       value_num AS valueNum, value_text AS valueText, income_basis AS incomeBasis,
+                       addon_kind AS addonKind, child_tier AS childTier, quote, quote_page AS quotePage,
+                       verified_yn AS verified
+                FROM eligibility_rule
+                WHERE rule_id = :ruleId
+                FOR UPDATE
+                """)
+                .param("ruleId", ruleId)
+                .query().singleRow();
+    }
+
+    public void insertReviewLog(long noticeId, Long ruleId, long adminId,
+                                String beforeValue, String afterValue, String resultStatus) {
+        jdbcClient.sql("""
+                INSERT INTO review_log
+                    (notice_id, rule_id, admin_id, before_value, after_value, result_status, reviewed_at)
+                VALUES (:noticeId, :ruleId, :adminId, :beforeValue, :afterValue, :resultStatus, NOW())
+                """)
+                .param("noticeId", noticeId)
+                .param("ruleId", ruleId, java.sql.Types.BIGINT)
+                .param("adminId", adminId)
+                .param("beforeValue", beforeValue)
+                .param("afterValue", afterValue)
+                .param("resultStatus", resultStatus)
+                .update();
     }
 
     public boolean lockNoticeForReview(long noticeId) {
