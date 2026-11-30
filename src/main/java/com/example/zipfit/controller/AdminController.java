@@ -3,6 +3,9 @@ import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.constant.SuccessCode; // 등록 성공 시 응답 코드와 상태를 선택
 import com.example.zipfit.dto.ApiResponse; // 프로젝트 공통 응답 형식을 사용
 import com.example.zipfit.domain.Notice;
+import com.example.zipfit.dto.ShNoticeMetadata;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.NoticeExtractRepository;
@@ -42,7 +45,7 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     private final NoticeRepository noticeRepository;
     private final NoticeExtractRepository noticeExtractRepository;
 
-    // 검수 목록에는 추출에 실패했거나 자동 검증을 통과하지 못한 공고가 표시된다.
+    // 검수 목록에는 조건 입력 또는 검수가 필요한 공고가 표시된다.
     @GetMapping("/reviews")
     public ResponseEntity<ApiResponse<ReviewPage>> listReviews(
             @RequestParam(defaultValue = "0") @Min(0) int page
@@ -95,9 +98,10 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     public ResponseEntity<ApiResponse<UploadResponse>> upload( // 등록 결과를 공통 응답 형식으로 반환
             @RequestPart(value = "file", required = false) MultipartFile file, // 폼의 file을 읽고 누락 여부는 서비스에서 검사
             @RequestParam(value = "title", required = false) String title, // 폼에서 공고 제목을 읽음
-            @RequestParam(value = "detailUrl", required = false) String detailUrl // 폼에서 SH 공고 게시글 주소를 읽음
+            @RequestParam(value = "detailUrl", required = false) String detailUrl,
+            @Valid @ModelAttribute ShNoticeMetadata metadata
     ) { // 아래에서 검증과 저장을 서비스에 요청
-        Long noticeId = uploadService.upload(file, title, detailUrl); // PDF와 공고를 저장한 뒤 새 공고 번호를 받음
+        Long noticeId = uploadService.upload(file, title, detailUrl, metadata);
         return ResponseUtil.success(SuccessCode.NOTICE_UPLOADED, new UploadResponse(noticeId)); // HTTP 201과 생성된 공고 번호를 반환
     }
 
