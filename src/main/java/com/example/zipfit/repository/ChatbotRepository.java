@@ -1,6 +1,8 @@
 package com.example.zipfit.repository;
 
 import com.example.zipfit.client.ClaudeApiClient.ClaudeAnswer;
+import com.example.zipfit.dto.chatbot.ChatbotConversationDetail;
+import com.example.zipfit.dto.chatbot.ChatbotSessionSummary;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Types;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -38,6 +41,68 @@ public class ChatbotRepository {
                 """).param("sessionId", sessionId)
                 .query((row, index) -> new Message(row.getString("role"), row.getString("content")))
                 .list().reversed();
+    }
+
+    public List<ChatbotSessionSummary> findSessions(long userId) {
+        // 공고명과 마지막 메시지 미리보기를 포함하고, 최근 활동순으로 정렬한다.
+        return jdbc.sql("""
+                SELECT s.session_id, s.conversation_type, s.notice_id, n.title AS notice_title,
+                       (SELECT LEFT(last_message.content, 100) FROM chat_message last_message
+                        WHERE last_message.session_id = s.session_id
+                          AND last_message.role IN ('user', 'assistant') AND last_message.content IS NOT NULL
+                        ORDER BY last_message.message_id DESC LIMIT 1) AS last_message,
+                       COALESCE(MAX(m.created_at), s.created_at) AS last_message_at
+                FROM chat_session s
+                LEFT JOIN notice n ON n.notice_id = s.notice_id
+                LEFT JOIN chat_message m ON m.session_id = s.session_id
+                WHERE s.user_id = :userId
+                GROUP BY s.session_id, s.conversation_type, s.notice_id, n.title, s.created_at
+                ORDER BY last_message_at DESC, s.session_id DESC
+                """).param("userId", userId)
+                .query((row, index) -> new ChatbotSessionSummary(
+                        row.getLong("session_id"), row.getString("conversation_type"),
+                        row.getObject("notice_id", Long.class), row.getString("notice_title"),
+                        row.getString("last_message"),
+                        row.getObject("last_message_at", LocalDateTime.class)))
+                .list();
+    }
+
+    public ChatbotConversationDetail findConversation(long userId, long sessionId) {
+        // 세션 소유자를 확인하면서 상세 헤더를 조회한다. 다른 회원의 대화는 없는 대화처럼 처리한다.
+        return jdbc.sql("""
+                SELECT s.session_id, s.conversation_type, s.notice_id, n.title AS notice_title
+                FROM chat_session s
+                LEFT JOIN notice n ON n.notice_id = s.notice_id
+                WHERE s.session_id = :sessionId AND s.user_id = :userId
+                """).param("sessionId", sessionId).param("userId", userId)
+                .query((row, index) -> new ChatbotConversationDetail(
+                        row.getLong("session_id"), row.getString("conversation_type"),
+                        row.getObject("notice_id", Long.class), row.getString("notice_title"),
+                        List.of()))
+                .optional().orElseThrow(() -> new BusinessException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+    }
+
+    public List<ChatbotConversationDetail.Message> findConversationMessages(long sessionId) {
+        return jdbc.sql("""
+                SELECT message_id, role, content, created_at FROM chat_message
+                WHERE session_id = :sessionId AND role IN ('user', 'assistant') AND content IS NOT NULL
+                ORDER BY message_id
+                """).param("sessionId", sessionId)
+                .query((row, index) -> new ChatbotConversationDetail.Message(
+                        row.getLong("message_id"), row.getString("role"), row.getString("content"),
+                        row.getObject("created_at", LocalDateTime.class)))
+                .list();
+    }
+
+    @Transactional
+    public void deleteSession(long userId, long sessionId) {
+        // user_id 조건으로 다른 회원의 대화는 삭제하지 않으며, DB가 메시지를 FK cascade로 함께 지운다.
+        int deleted = jdbc.sql("""
+                DELETE FROM chat_session WHERE session_id = :sessionId AND user_id = :userId
+                """).param("sessionId", sessionId).param("userId", userId).update();
+        if (deleted == 0) {
+            throw new BusinessException(ErrorCode.CHAT_SESSION_NOT_FOUND);
+        }
     }
 
     // 새 대화 생성과 질문·답변 저장을 한 트랜잭션으로 묶어 중간 실패 시 함께 되돌린다.

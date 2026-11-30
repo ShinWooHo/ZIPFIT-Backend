@@ -203,6 +203,9 @@ docs/images/erd.png           # ERD 그림
 | 16 | POST | `/notices/{noticeId}/judgment` | 공고별 최종 판정 (추가 답변 포함) | 필요 |
 | 17 | POST | `/notices/{noticeId}/judgment/explanation` | 판정 근거 설명 (AI) | 필요 |
 | 18 | POST | `/chatbot/messages` | 챗봇 질의응답 (AI) | 필요 |
+| 19 | GET | `/chatbot/sessions` | 내 챗봇 대화 목록 (최근 활동 순) | 필요 |
+| 20 | GET | `/chatbot/sessions/{sessionId}/messages` | 내 챗봇 대화 메시지 내역 | 필요 |
+| 21 | DELETE | `/chatbot/sessions/{sessionId}` | 내 챗봇 대화 삭제 | 필요 |
 | 23 | GET | `/admin/reviews` | 검수 대상 목록 | 관리자 |
 | 24 | GET | `/admin/reviews/{noticeId}` | 검수 상세 (추출값·원문 근거·추출 기록) | 관리자 |
 | 28 | POST | `/auth/signup` | 회원가입 | - |
@@ -223,7 +226,7 @@ docs/images/erd.png           # ERD 그림
 
 내부에서 도는 작업: LH 공고 목록·상세·공급정보 수집(1~3), 공고문 내려받기(4), 조건 추출 Haiku · 재추출 Sonnet(5·6), 새 공고 알림 메일(41)
 
-아직 만들지 않은 것: 입력 정보 확인 링크(14), 챗봇 대화 목록·내역·삭제(19~21), 추천 알림(22), 조건 수정·검수 승인(25·26), 수정 이력(27)
+아직 만들지 않은 것: 입력 정보 확인 링크(14), 추천 알림(22), 조건 수정·검수 승인(25·26), 수정 이력(27)
 
 ---
 
