@@ -17,6 +17,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -44,7 +45,8 @@ class ShNoticeUploadServiceTest {
 
     private final NoticeRepository noticeRepository = mock(NoticeRepository.class);
     private final NoticeFileRepository noticeFileRepository = mock(NoticeFileRepository.class);
-    private final ShNoticeUploadService service = new ShNoticeUploadService(noticeRepository, noticeFileRepository);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    private final ShNoticeUploadService service = new ShNoticeUploadService(noticeRepository, noticeFileRepository, eventPublisher);
 
     @TempDir
     Path tempDirectory;
@@ -79,11 +81,13 @@ class ShNoticeUploadServiceTest {
         assertThat(noticeId).isEqualTo(42L);
         assertThat(notice.getValue().getSource()).isEqualTo("SH");
         assertThat(notice.getValue().getDetailUrl()).isEqualTo(DETAIL_URL);
-        assertThat(notice.getValue().getExtractStatus()).isEqualTo(NoticeExtractStatus.REVIEW_REQUIRED);
+        assertThat(notice.getValue().getExtractStatus()).isEqualTo(NoticeExtractStatus.PENDING); // AI 추출을 기다림
         assertThat(file.getValue().getNotice()).isSameAs(notice.getValue());
         assertThat(file.getValue().getFileName()).isEqualTo("공고문.pdf");
         assertThat(file.getValue().getShPdfSha256()).isEqualTo(sha256(PDF_BYTES));
         assertThat(Files.readAllBytes(Path.of(file.getValue().getServerPath()))).isEqualTo(PDF_BYTES);
+        // 등록이 끝나면 저장한 PDF로 AI 추출을 시작하라고 알린다
+        verify(eventPublisher).publishEvent(new ShNoticeUploadedEvent(42L, Path.of(file.getValue().getServerPath())));
     }
 
     @Test

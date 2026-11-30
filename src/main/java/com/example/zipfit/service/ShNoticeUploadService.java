@@ -9,6 +9,7 @@ import com.example.zipfit.repository.NoticeRepository; // 공고를 DB에 저장
 import lombok.RequiredArgsConstructor; // Repository를 주입받는 생성자를 생성
 import lombok.extern.slf4j.Slf4j; // 파일 정리 오류를 기록할 로거를 생성
 import org.springframework.beans.factory.annotation.Value; // 환경 설정에서 업로드 경로를 읽음
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException; // DB 고유 인덱스에서 거절된 동시 등록을 처리
 import org.springframework.stereotype.Service; // 서비스를 Spring에 등록
 import org.springframework.transaction.annotation.Transactional; // 공고와 첨부파일을 한 트랜잭션으로 저장
@@ -42,6 +43,7 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
 
     private final NoticeRepository noticeRepository; // 공고 테이블에 접근
     private final NoticeFileRepository noticeFileRepository; // 첨부파일 테이블에 접근
+    private final ApplicationEventPublisher eventPublisher; // 등록이 끝나면 AI 추출을 시작하라고 알림
 
     @Value("${zipfit.notice-upload.directory:./data/private/notice-pdfs}") // 설정값이 없으면 서버 실행 경로 아래 기본 폴더를 사용
     private String uploadDirectory; // PDF를 저장할 폴더
@@ -91,6 +93,8 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
             }
             throw e; // 다른 DB 저장 오류는 기존 공통 처리로 전달
         }
+        // DB 저장이 확정(커밋)된 뒤에 AI 추출이 시작되도록 알림만 남긴다. 추출은 1~3분 걸려서 등록 응답이 기다리지 않게 한다.
+        eventPublisher.publishEvent(new ShNoticeUploadedEvent(notice.getId(), storedPdf.path()));
         return notice.getId(); // 컨트롤러에 새 공고 번호를 반환
     }
 

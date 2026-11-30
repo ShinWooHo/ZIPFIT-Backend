@@ -371,7 +371,8 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                     row.amountOk() && isQuoted(row.rule().quote(), source));
         }
 
-        NoticeExtractStatus status = passed ? NoticeExtractStatus.APPROVED : NoticeExtractStatus.REVIEW_REQUIRED;
+        // SH 공고는 API로 대조할 데이터가 없어서, 검증을 통과해도 관리자가 확인한 뒤에 공개한다 (11-30 팀장 결정)
+        NoticeExtractStatus status = statusAfterSave(passed, repository.isShNotice(noticeId));
         String applyMethod = applyMethodText(result.extraction(), source);
         repository.updateNotice(noticeId,
                 toNoticeDate(result.extraction().noticeDate()),
@@ -381,6 +382,12 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         return new SaveResult(passed, prepared.notFound(), prepared.problems(), incomeSummary(prepared.incomeRows()),
                 applyMethod);
     }
+
+    // 추출 뒤 공고 상태: 검증 통과면 공개(APPROVED), 실패면 검수 필요. SH는 통과해도 검수 필요
+    static NoticeExtractStatus statusAfterSave(boolean passed, boolean shNotice) {
+        return passed && !shNotice ? NoticeExtractStatus.APPROVED : NoticeExtractStatus.REVIEW_REQUIRED;
+    }
+
 
     // 소득 줄이 어떻게 저장됐는지 한 줄로: 기준 없음 / 금액 줄(확인·미확인) / 확인 필요
     static String incomeSummary(List<IncomeRuleExpander.Row> rows) {
