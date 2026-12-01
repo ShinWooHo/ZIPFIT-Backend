@@ -3,6 +3,8 @@
 # 비밀 값(DB 이름.계정.비밀번호)은 여기에 적지 않고 환경변수로 받음
 
 spring:
+  config: # 기본 dev 실행에서도 SMTP 설정을 읽어요.
+    import: "classpath:application-mail.yaml" # IntelliJ에서 메일 프로필을 따로 켤 필요가 없어요.
   datasource:
     url: jdbc:mariadb://localhost:3306/${DB_NAME}
     username: ${DB_USER}
