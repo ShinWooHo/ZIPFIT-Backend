@@ -20,8 +20,11 @@ import com.example.zipfit.util.ResponseUtil; // 공통 성공 응답을 생성
 import lombok.RequiredArgsConstructor; // 서비스를 받는 생성자를 자동 생성
 import jakarta.validation.constraints.Min; // 음수 페이지 번호를 거절
 import jakarta.validation.constraints.Positive;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.data.domain.PageRequest; // 조회할 페이지 번호와 행 수를 지정
 import org.springframework.data.domain.Slice; // 현재 페이지와 다음 페이지 존재 여부를 읽음
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType; // 파일 업로드 요청 형식을 지정
 import org.springframework.http.ResponseEntity; // HTTP 상태와 응답 본문을 함께 반환
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -36,8 +39,12 @@ import org.springframework.web.bind.annotation.RequestPart; // 폼의 파일 부
 import org.springframework.web.bind.annotation.RestController; // 반환값을 JSON 응답으로 보냄
 import org.springframework.web.multipart.MultipartFile; // 브라우저가 보낸 업로드 파일을 다룸
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List; // 등록 목록 응답의 항목을 담음
+
+import com.example.zipfit.service.NoticePdfService; // 검수 화면에서 볼 공고문 PDF를 고름
+import org.springframework.core.io.Resource; // PDF 파일을 응답 본문으로 보냄
 
 @RestController // 관리자 공고 API를 Spring에 등록
 @RequiredArgsConstructor // uploadService를 주입받는 생성자를 Lombok이 생성
@@ -49,6 +56,7 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     private final NoticeRepository noticeRepository;
     private final NoticeExtractRepository noticeExtractRepository;
     private final NoticeRuleReviewService noticeRuleReviewService;
+    private final NoticePdfService noticePdfService; // 검수 화면에서 볼 공고문 PDF를 고름
 
     // 검수 목록에는 추출에 실패했거나 자동 검증을 통과하지 못한 공고가 표시된다.
     @GetMapping("/reviews")
@@ -137,6 +145,21 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     ) { // 아래에서 검증과 저장을 서비스에 요청
         Long noticeId = uploadService.upload(file, title, detailUrl); // PDF와 공고를 저장한 뒤 새 공고 번호를 받음
         return ResponseUtil.success(SuccessCode.NOTICE_UPLOADED, new UploadResponse(noticeId)); // HTTP 201과 생성된 공고 번호를 반환
+    }
+
+    // 검수 화면에서 공고문 PDF를 원문 그대로 보여 준다 (명세 외). 원본 PDF는 관리자 검수용으로만 쓴다 (기획안 7장)
+    @GetMapping("/notices/{noticeId}/pdf")
+    public ResponseEntity<Resource> getNoticePdf(@PathVariable @Positive long noticeId) {
+        var pdf = noticePdfService.find(noticeId);
+        String fileName = pdf.fileName() == null || pdf.fileName().isBlank() ? "notice.pdf" : pdf.fileName();
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(fileName, StandardCharsets.UTF_8)
+                                .build().toString())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(new FileSystemResource(pdf.path()));
     }
 
     public record UploadResponse(Long noticeId) {} // 응답 data에 담길 공고 번호

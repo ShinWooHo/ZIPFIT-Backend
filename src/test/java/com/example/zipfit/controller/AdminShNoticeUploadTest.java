@@ -3,6 +3,7 @@ package com.example.zipfit.controller;
 import com.example.zipfit.repository.NoticeExtractRepository;
 import com.example.zipfit.repository.NoticeFileRepository;
 import com.example.zipfit.repository.NoticeRepository;
+import com.example.zipfit.service.NoticePdfService;
 import com.example.zipfit.service.NoticeRuleReviewService;
 import com.example.zipfit.service.ShNoticeUploadService;
 import org.junit.jupiter.api.Test;
@@ -24,7 +25,8 @@ class AdminShNoticeUploadTest {
     void PDF와_제목과_원문_주소로_공고를_등록한다() throws Exception {
         var service = mock(ShNoticeUploadService.class);
         var controller = new AdminController(service, mock(NoticeFileRepository.class),
-                mock(NoticeRepository.class), mock(NoticeExtractRepository.class), mock(NoticeRuleReviewService.class));
+                mock(NoticeRepository.class), mock(NoticeExtractRepository.class), mock(NoticeRuleReviewService.class),
+                mock(NoticePdfService.class));
         var mvc = MockMvcBuilders.standaloneSetup(controller).build();
         var file = new MockMultipartFile("file", "notice.pdf", "application/pdf",
                 "%PDF-1.7".getBytes(StandardCharsets.US_ASCII));
