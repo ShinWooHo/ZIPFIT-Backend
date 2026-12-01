@@ -86,7 +86,7 @@ public class RecommendationMailTestController {
 
         var digest = RecommendationDigest.select(judgments, candidates, now.toLocalDate());
         var baseUrl = URI.create(frontendUrl.isBlank() ? "http://localhost:5173" : frontendUrl);
-        if (!sender.sendMessage(user.getEmail(), "[테스트] " + digest.subject(), digest.format(baseUrl), digest.formatHtml(baseUrl))) {
+        if (!sender.sendMessage(user.getEmail(), digest.subject(), digest.format(baseUrl), digest.formatHtml(baseUrl))) {
             throw new BusinessException(ErrorCode.TEST_MAIL_SEND_FAILED);
         }
         return ApiResponse.success(SuccessCode.RECOMMENDATION_TEST_MAIL_ACCEPTED, null);
