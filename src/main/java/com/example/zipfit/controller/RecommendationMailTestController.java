@@ -1,6 +1,7 @@
 package com.example.zipfit.controller;
 
 import com.example.zipfit.constant.JudgmentStatus;
+import com.example.zipfit.constant.RecommendationMailTestScenario;
 import com.example.zipfit.constant.SuccessCode;
 import com.example.zipfit.dto.ApiResponse;
 import com.example.zipfit.dto.judgment.JudgmentSummary;
@@ -45,7 +46,7 @@ public class RecommendationMailTestController {
     @PostMapping("/users/me/notification-settings/recommendation/test-email")
     public ApiResponse<Void> sendTestEmail(
             @AuthenticationPrincipal(expression = "userId") Long userId,
-            @RequestParam(name = "scenario", defaultValue = "FIRST") Scenario scenario,
+            @RequestParam(name = "scenario", defaultValue = "FIRST") RecommendationMailTestScenario scenario,
             @RequestParam(name = "count", defaultValue = "12") @Min(1) @Max(30) int count,
             HttpServletRequest request
     ) {
@@ -74,12 +75,13 @@ public class RecommendationMailTestController {
             long id = notice.getId();
             var status = index % 2 == 0 ? JudgmentStatus.ELIGIBLE : JudgmentStatus.NEEDS_REVIEW;
             judgments.add(new JudgmentSummary(id, notice.getTitle(), status));
+            var deadline = notice.getApplyEndDate() != null ? notice.getApplyEndDate() : notice.getCloseDate();
             var history = switch (scenario) {
-                case FIRST -> new NoticeHistory(id, null, null, null);
+                case FIRST -> new NoticeHistory(id, null, null, null, deadline);
                 case CHANGE -> index % 2 == 0
-                        ? new NoticeHistory(id, JudgmentStatus.NEEDS_REVIEW, now.minusDays(1), null)
-                        : new NoticeHistory(id, null, null, null);
-                case REMINDER -> new NoticeHistory(id, status, now.minusDays(7), null);
+                        ? new NoticeHistory(id, JudgmentStatus.NEEDS_REVIEW, now.minusDays(1), null, deadline)
+                        : new NoticeHistory(id, null, null, null, deadline);
+                case REMINDER -> new NoticeHistory(id, status, now.minusDays(7), null, deadline);
             };
             candidates.put(id, history);
         }
@@ -90,9 +92,5 @@ public class RecommendationMailTestController {
             throw new BusinessException(ErrorCode.TEST_MAIL_SEND_FAILED);
         }
         return ApiResponse.success(SuccessCode.RECOMMENDATION_TEST_MAIL_ACCEPTED, null);
-    }
-
-    public enum Scenario {
-        FIRST, CHANGE, REMINDER
     }
 }

@@ -34,6 +34,7 @@ public class RecommendationDeliveryStore {
 
         return jdbc.sql("""
                 SELECT n.notice_id, n.region, n.supply_type,
+                       COALESCE(n.apply_end_date, n.close_date) AS deadline,
                        (SELECT GROUP_CONCAT(DISTINCT su.location SEPARATOR ' ')
                         FROM supply_unit su
                         WHERE su.notice_id = n.notice_id AND su.location IS NOT NULL) AS locations,
@@ -61,7 +62,8 @@ public class RecommendationDeliveryStore {
                                 rs.getLong("notice_id"),
                                 rs.getString("judgment_status") == null ? null : JudgmentStatus.valueOf(rs.getString("judgment_status")),
                                 rs.getObject("sent_at", LocalDateTime.class),
-                                rs.getObject("reminded_at", LocalDateTime.class))))
+                                rs.getObject("reminded_at", LocalDateTime.class),
+                                rs.getObject("deadline", LocalDateTime.class))))
                 .list().stream()
                 .filter(c -> NewNoticeMailService.matches(c.notice(), interests))
                 .collect(Collectors.toMap(c -> c.history().noticeId(), Candidate::history));
@@ -132,5 +134,6 @@ public class RecommendationDeliveryStore {
                 """).param("userId", userId).param("noticeId", noticeId)
                 .param("type", type).param("now", now).update();
     }
-    public record NoticeHistory(long noticeId, JudgmentStatus status, LocalDateTime sentAt, LocalDateTime remindedAt) {}
+    public record NoticeHistory(long noticeId, JudgmentStatus status, LocalDateTime sentAt,
+                                LocalDateTime remindedAt, LocalDateTime deadline) {}
 }
