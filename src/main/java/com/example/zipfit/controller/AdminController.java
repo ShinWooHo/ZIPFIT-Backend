@@ -11,6 +11,7 @@ import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.jwt.JwtPrincipal;
 import com.example.zipfit.repository.NoticeExtractRepository;
 import com.example.zipfit.repository.NoticeExtractRepository.ExtractionRunSummary;
+import com.example.zipfit.repository.NoticeExtractRepository.ReviewHistory;
 import com.example.zipfit.repository.NoticeExtractRepository.ReviewRule;
 import com.example.zipfit.service.ShNoticeUploadService; // 업로드 처리를 서비스에 위임
 import com.example.zipfit.repository.NoticeFileRepository; // 등록된 SH PDF 내역을 조회
@@ -94,6 +95,16 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
                 noticeExtractRepository.findReviewRules(noticeId)
         );
         return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_FETCHED, detail);
+    }
+
+    @GetMapping("/reviews/{noticeId}/history")
+    public ResponseEntity<ApiResponse<List<ReviewHistory>>> getReviewHistory(
+            @PathVariable @Positive long noticeId) {
+        if (!noticeRepository.existsById(noticeId)) {
+            throw new BusinessException(ErrorCode.NOTICE_NOT_FOUND);
+        }
+        return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_HISTORY_FETCHED,
+                noticeExtractRepository.findReviewHistory(noticeId));
     }
 
     @PostMapping(value = "/reviews/{noticeId}/rules", consumes = MediaType.APPLICATION_JSON_VALUE)
