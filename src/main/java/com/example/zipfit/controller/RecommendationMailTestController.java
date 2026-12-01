@@ -84,7 +84,7 @@ public class RecommendationMailTestController {
             candidates.put(id, history);
         }
 
-        var digest = RecommendationDigest.select(judgments, candidates, now.toLocalDate());
+        var digest = RecommendationDigest.select(judgments, candidates);
         var baseUrl = URI.create(frontendUrl.isBlank() ? "http://localhost:5173" : frontendUrl);
         if (!sender.sendMessage(user.getEmail(), digest.subject(), digest.format(baseUrl), digest.formatHtml(baseUrl))) {
             throw new BusinessException(ErrorCode.TEST_MAIL_SEND_FAILED);

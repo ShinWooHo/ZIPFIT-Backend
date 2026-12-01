@@ -44,20 +44,20 @@ public class RecommendationEmailDispatchService {
         }
 
         var results = judgments.findAll(userId);
-        var digest = RecommendationDigest.select(results, candidates, today);
+        var digest = RecommendationDigest.select(results, candidates);
         if (digest.isEmpty() || !deliveries.reserve(userId, today)) {
             return Outcome.SKIPPED;
         }
 
         // A different worker may have sent these notices before this reservation succeeded.
-        digest = RecommendationDigest.select(results, deliveries.findCandidates(userId, today), today);
+        digest = RecommendationDigest.select(results, deliveries.findCandidates(userId, today));
         if (digest.isEmpty()) {
             deliveries.cancelReservation(userId);
             return Outcome.SKIPPED;
         }
 
         boolean sent = sender.sendMessage(email, digest.subject(), digest.format(frontendUrl), digest.formatHtml(frontendUrl));
-        deliveries.recordResult(userId, sent, LocalDateTime.now(SEOUL), digest.updates(), digest.reminders());
+        deliveries.recordResult(userId, sent, LocalDateTime.now(SEOUL), digest.updates());
         return sent ? Outcome.SENT : Outcome.FAILED;
     }
     public enum Outcome {

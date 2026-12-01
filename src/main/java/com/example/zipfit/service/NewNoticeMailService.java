@@ -113,7 +113,7 @@ public class NewNoticeMailService {
      * 관심 조건이 하나도 없으면 모든 새 공고를 알림 (가입 때 관심 지역·유형은 선택 항목이라서)
      * 있으면 지역끼리 OR, 유형끼리 OR로 비교하고, 지역 조건과 유형 조건은 모두 충족해야 알림
      */
-    static boolean matches(NewNotice notice, List<Interest> interests) {
+    public static boolean matches(NewNotice notice, List<Interest> interests) {
         boolean hasAnyCondition = interests.stream().anyMatch(interest ->
                 hasValue(interest.region()) || hasValue(interest.supplyType()));
         if (!hasAnyCondition) {

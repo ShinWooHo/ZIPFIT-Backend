@@ -16,8 +16,8 @@
 |---|---|
 | Postman 양식 테스트 프로필 | `dev` |
 | 실제 자동 배치 테스트 프로필 | `dev,mail` |
-| `ZIPFIT_MAIL_USERNAME` | 네이버 SMTP 발신 계정 |
-| `ZIPFIT_MAIL_PASSWORD` | 발신 계정의 애플리케이션 비밀번호 |
+| `MAIL_USERNAME` | Gmail 발신 계정 |
+| `MAIL_PASSWORD` | Gmail 앱 비밀번호 |
 | `ZIPFIT_FRONTEND_URL` | 로컬 테스트는 `http://localhost:5173` |
 | `ZIPFIT_RECOMMENDATION_CRON` | 빠른 테스트는 `*/10 * * * * *`, 기본 실행은 `0 0 * * * *` |
 

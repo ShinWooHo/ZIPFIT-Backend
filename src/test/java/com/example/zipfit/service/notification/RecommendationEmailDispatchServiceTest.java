@@ -61,11 +61,11 @@ class RecommendationEmailDispatchServiceTest {
                         && !html.contains("/notices/12")));
         verifyNoMoreInteractions(sender);
         verify(deliveries).recordResult(eq(1L), eq(true), any(),
-                eq(List.of(eligible, review)), eq(List.of()));
+                eq(List.of(eligible, review)));
     }
 
     @Test
-    void combinesNewAndUpgradedNoticesWithDueReminders() {
+    void sendsNewNoticeWithoutResendingUpgradesOrReminders() {
         var upgraded = new JudgmentSummary(10, "상태 변경", ELIGIBLE);
         var due = new JudgmentSummary(11, "리마인드 대상", ELIGIBLE);
         var fresh = new JudgmentSummary(15, "신규 공고", NEEDS_REVIEW);
@@ -73,7 +73,7 @@ class RecommendationEmailDispatchServiceTest {
                 10L, new NoticeHistory(10, NEEDS_REVIEW, NOW.minusDays(2), null),
                 11L, new NoticeHistory(11, ELIGIBLE, NOW.minusDays(7), null),
                 12L, new NoticeHistory(12, ELIGIBLE, NOW.minusDays(6), null),
-                13L, new NoticeHistory(13, ELIGIBLE, NOW.minusDays(8), NOW.minusDays(8)),
+                13L, new NoticeHistory(13, null, null, NOW.minusDays(8)),
                 15L, new NoticeHistory(15, null, null, null)));
         when(judgments.findAll(1)).thenReturn(List.of(upgraded, due, fresh,
                 new JudgmentSummary(12, "아직 이른 공고", ELIGIBLE),
@@ -83,17 +83,17 @@ class RecommendationEmailDispatchServiceTest {
         assertEquals(0, dispatch.sendRecommendations(FRONTEND, NOW));
 
         verify(sender).sendMessage(eq(EMAIL), anyString(), argThat(body ->
-                body.contains("[신청 가능]\n- 상태 변경 (확인 필요 → 신청 가능)")
-                        && body.contains("[확인 필요]\n- 신규 공고")
-                        && body.contains("[다시 확인할 공고]\n- 리마인드 대상")
-                        && !body.contains("아직 이른 공고")
-                        && !body.contains("이미 다시 안내한 공고")
-                        && !body.contains("대상 외 공고")), argThat(html ->
-                html.contains("<h2>다시 확인할 공고</h2>")
-                        && html.contains("<a href=\"https://zipfit.example/notices/11\">공고 상세 보기</a>")));
+                body.contains("[확인 필요]\n- 신규 공고")
+                        && !body.contains("상태 변경")
+                        && !body.contains("리마인드 대상")
+                        && !body.contains("이미 다시 안내한 공고")), argThat(html ->
+                html.contains("/notices/15")
+                        && !html.contains("/notices/10")
+                        && !html.contains("/notices/11")
+                        && !html.contains("/notices/13")));
         verifyNoMoreInteractions(sender);
         verify(deliveries).recordResult(eq(1L), eq(true), any(),
-                eq(List.of(upgraded, fresh)), eq(List.of(due)));
+                eq(List.of(fresh)));
     }
 
     @Test

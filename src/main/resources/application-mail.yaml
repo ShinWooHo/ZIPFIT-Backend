@@ -1,9 +1,4 @@
 zipfit:
   recommendation:
-    smtp:
-      host: smtp.naver.com
-      port: 465
-      username: ${ZIPFIT_MAIL_USERNAME:}
-      password: ${ZIPFIT_MAIL_PASSWORD:}
     cron: "${ZIPFIT_RECOMMENDATION_CRON:0 0 * * * *}"
     frontend-url: "${ZIPFIT_FRONTEND_URL:}"
