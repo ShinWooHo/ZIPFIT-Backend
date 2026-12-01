@@ -5,7 +5,9 @@ import com.example.zipfit.client.ClaudeApiClient.ClaudeAnswer;
 import com.example.zipfit.constant.JudgmentStatus;
 import com.example.zipfit.domain.Notice;
 import com.example.zipfit.domain.User;
+import com.example.zipfit.dto.chatbot.ChatbotConversationDetail;
 import com.example.zipfit.dto.chatbot.ChatbotRequest;
+import com.example.zipfit.dto.chatbot.ChatbotSessionSummary;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse.ReviewReason;
 import com.example.zipfit.error.ErrorCode;
@@ -13,12 +15,13 @@ import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.ChatbotRepository;
 import com.example.zipfit.repository.ChatbotRepository.Message;
 import com.example.zipfit.repository.ChatbotRepository.Session;
-import com.example.zipfit.repository.UserRepository;
 import com.example.zipfit.repository.NoticeRepository;
+import com.example.zipfit.repository.UserRepository;
 import com.example.zipfit.service.JudgmentService.ChatbotEvidence;
 import com.example.zipfit.service.JudgmentService.JudgmentEvidence;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -122,5 +127,50 @@ class ChatbotServiceTest {
 
         assertEquals(ErrorCode.CHAT_CONSENT_REQUIRED, failure.getErrorCode());
         verifyNoInteractions(chats, claude);
+    }
+
+    @Test
+    void listsOnlySessionsForTheAuthenticatedUser() {
+        var sessions = List.of(new ChatbotSessionSummary(10L, "NOTICE", 20L, "청년 임대주택 모집",
+                "신청 자격을 알려주세요", LocalDateTime.parse("2026-11-30T10:05:00")));
+        when(chats.findSessions(7L)).thenReturn(sessions);
+
+        assertEquals(sessions, service.findSessions(7L));
+    }
+
+    @Test
+    void returnsOwnedConversationWithChronologicalMessages() {
+        var createdAt = LocalDateTime.parse("2026-11-30T10:00:00");
+        var conversation = new ChatbotConversationDetail(10L, "NOTICE", 20L, "청년 임대주택 모집", List.of());
+        var messages = List.of(new ChatbotConversationDetail.Message(1L, "user", "신청 자격을 알려주세요", createdAt),
+                new ChatbotConversationDetail.Message(2L, "assistant", "공고 조건을 확인해 볼게요.", createdAt.plusMinutes(1)));
+        when(chats.findConversation(7L, 10L)).thenReturn(conversation);
+        when(chats.findConversationMessages(10L)).thenReturn(messages);
+
+        var result = service.findConversation(7L, 10L);
+
+        assertEquals(10L, result.sessionId());
+        assertEquals("NOTICE", result.conversationType());
+        assertEquals(20L, result.noticeId());
+        assertEquals("청년 임대주택 모집", result.noticeTitle());
+        assertEquals(messages, result.messages());
+    }
+
+    @Test
+    void doesNotReadMessagesWhenConversationIsNotOwned() {
+        when(chats.findConversation(7L, 10L)).thenThrow(new BusinessException(ErrorCode.CHAT_SESSION_NOT_FOUND));
+
+        var failure = assertThrows(BusinessException.class, () -> service.findConversation(7L, 10L));
+
+        assertEquals(ErrorCode.CHAT_SESSION_NOT_FOUND, failure.getErrorCode());
+        verify(chats, never()).findConversationMessages(10L);
+        verifyNoInteractions(claude);
+    }
+
+    @Test
+    void deletesOnlyTheAuthenticatedUsersConversation() {
+        service.deleteSession(7L, 10L);
+
+        verify(chats).deleteSession(7L, 10L);
     }
 }

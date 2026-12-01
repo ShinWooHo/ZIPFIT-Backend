@@ -1,9 +1,11 @@
 package com.example.zipfit.service;
 
 import com.example.zipfit.client.ClaudeApiClient;
+import com.example.zipfit.dto.chatbot.ChatbotConversationDetail;
 import com.example.zipfit.dto.chatbot.ChatbotRequest;
 import com.example.zipfit.dto.chatbot.ChatbotResponse;
 import com.example.zipfit.dto.chatbot.ChatbotResponse.GuideLink;
+import com.example.zipfit.dto.chatbot.ChatbotSessionSummary;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.ChatbotRepository;
@@ -86,5 +88,20 @@ public class ChatbotService {
         var answer = claude.answer(context);
         long sessionId = chatbotRepository.saveTurn(userId, session, noticeId, message, answer);
         return new ChatbotResponse(sessionId, answer.text(), INPUT_GUIDE_LINKS);
+    }
+
+    public List<ChatbotSessionSummary> findSessions(long userId) {
+        return chatbotRepository.findSessions(userId);
+    }
+
+    public ChatbotConversationDetail findConversation(long userId, long sessionId) {
+        var conversation = chatbotRepository.findConversation(userId, sessionId);
+        return new ChatbotConversationDetail(conversation.sessionId(), conversation.conversationType(),
+                conversation.noticeId(), conversation.noticeTitle(),
+                chatbotRepository.findConversationMessages(sessionId));
+    }
+
+    public void deleteSession(long userId, long sessionId) {
+        chatbotRepository.deleteSession(userId, sessionId);
     }
 }

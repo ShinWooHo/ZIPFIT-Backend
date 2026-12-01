@@ -53,6 +53,9 @@ public enum SuccessCode {
     FINAL_JUDGMENT_EVALUATED(HttpStatus.OK, "공고별 최종 판정 결과를 조회했습니다."),
     JUDGMENT_EXPLAINED(HttpStatus.OK, "공고별 판정 근거를 설명했습니다."),
     CHATBOT_ANSWERED(HttpStatus.OK, "챗봇 답변을 생성했습니다."),
+    CHATBOT_SESSIONS_FETCHED(HttpStatus.OK, "챗봇 대화 목록을 조회했습니다."),
+    CHATBOT_SESSION_FETCHED(HttpStatus.OK, "챗봇 대화 내역을 조회했습니다."),
+    CHATBOT_SESSION_DELETED(HttpStatus.OK, "챗봇 대화를 삭제했습니다."),
 
     // 알림 설정
     NOTIFICATION_SETTING_FETCHED(HttpStatus.OK, "알림 설정을 조회했습니다."),
