@@ -40,11 +40,11 @@
 | --- | --- |
 | 공고 수집 | LH 공공데이터 API(공고 목록·상세·공급정보)로 판정 대상 유형의 공고와 첨부 공고문(PDF)을 받습니다. 정정공고는 바로 앞 판과 이어 두고 가장 최신 판만 보여 줍니다. SH는 공개 API가 없어 관리자가 공고문 PDF를 등록합니다. |
 | 조건 추출 · 검증 | 공고문 PDF를 Claude Haiku에 보내 자격 조건을 JSON으로 뽑고, 실패하면 Sonnet으로 다시 뽑습니다. 프로그램이 근거 문장이 원문에 실제로 있는지, 소득 금액이 공고문 표와 맞는지 등을 검사해 통과한 공고만 판정에 씁니다. 소득은 기준 %만 뽑고 금액은 DB의 소득 기준표로 계산합니다. |
-| 판정 | 가입 직후 저장한 기본 정보 8개로 전체 공고를 판정하고(15), 공고를 고르면 그 공고가 요구하는 추가 질문만 더 받아 최종 판정합니다(16). 추가 답변은 판정에만 쓰고 저장하지 않습니다. |
-| 근거 설명 · 챗봇 | 판정 결과를 Claude가 쉬운 문장으로 풀어 줍니다(17). 공고에 대해 묻는 챗봇(18)도 있습니다. AI는 설명만 하고 판정하지 않습니다. |
-| 관리자 검수 | 검증에 실패한 공고를 목록·상세로 보여 줍니다(23·24). 추출 시도별 실패 사유도 함께 봅니다. |
+| 판정 | 가입 직후 저장한 기본 정보 8개로 전체 공고를 판정하고(14), 공고를 고르면 그 공고가 요구하는 추가 질문만 더 받아 최종 판정합니다(15). 추가 답변은 판정에만 쓰고 저장하지 않습니다. |
+| 근거 설명 · 챗봇 | 판정 결과를 Claude가 쉬운 문장으로 풀어 줍니다(16). 공고에 대해 묻는 챗봇(17)도 있고, 답에는 물어본 항목(소득·자동차 등)의 확인 사이트 링크가 붙습니다. AI는 설명만 하고 판정하지 않습니다. |
+| 관리자 검수 | 검수가 필요한 공고를 목록·상세로 보여 주고(22·23), 공고문 PDF를 옆에 띄워 보며(48) 조건을 고치거나 추가한 뒤(24·47) 승인합니다(25). 수정·승인 이력은 `review_log`에 남습니다. |
 | 회원 · 인증 | 이메일 회원가입, JWT 로그인(액세스 30분 + 리프레시 14일, HttpOnly 쿠키, 재발급할 때마다 교체), 기본 정보 조회·수정(소득·자산·자동차 가액은 AES-GCM 암호화), 탈퇴 |
-| 알림 | 알림 설정과 관심 지역·유형을 저장하고, 정해진 주기마다 새 공고를 이메일로 보냅니다(41). 관심 조건이 없으면 새 공고를 모두 보냅니다. |
+| 알림 | 알림 설정과 관심 지역·유형을 저장하고, 정해진 주기마다 새 공고를 이메일로 보냅니다(40). 관심 조건이 없으면 새 공고를 모두 보냅니다. 추천 알림을 켠 회원에게는 기본 정보로 판정해 신청 가능·확인 필요인 공고를 한 번씩 메일로 보냅니다(21). |
 
 판정 대상 공급 유형(8종): 행복주택, 행복주택(신혼희망), 통합공공임대, 통합공공임대(신혼희망), 장기전세, 매입임대, 전세임대, 국민임대
 
@@ -136,8 +136,8 @@ API를 직접 호출해 보려면 IntelliJ에서 `http/notice.http`를 열어 �
 | `DATA_GO_KR_API_KEY` | 필수 | 공공데이터포털 LH API 인증키 (없으면 서버가 켜지지 않음) |
 | `PROFILE_ENCRYPTION_KEY` | 추가 정보 저장 시 | 소득·자산·자동차 가액 암호화 키 (32바이트 Base64) |
 | `ANTHROPIC_API_KEY` | AI 기능 사용 시 | Claude API 키 (조건 추출, 판정 설명, 챗봇) |
-| `ANTHROPIC_EXPLANATION_MODEL` | 판정 설명 사용 시 | 판정 설명(17)에 쓸 모델 ID |
-| `ANTHROPIC_CHATBOT_MODEL` | 챗봇 사용 시 | 챗봇(18)에 쓸 모델 ID |
+| `ANTHROPIC_EXPLANATION_MODEL` | 판정 설명 사용 시 | 판정 설명(16)에 쓸 모델 ID |
+| `ANTHROPIC_CHATBOT_MODEL` | 챗봇 사용 시 | 챗봇(17)에 쓸 모델 ID |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | 알림 메일 사용 시 | 새 공고 알림을 보낼 Gmail 계정과 앱 비밀번호 |
 | `NEW_NOTICE_MAIL_ENABLED` | 선택 (기본 `false`) | `true`면 새 공고 알림 메일을 보냄 |
 | `NEW_NOTICE_MAIL_CRON` | 선택 (기본 매시 5분) | 알림 메일 보내는 주기 (cron) |
@@ -189,6 +189,7 @@ docs/images/erd.png           # ERD 그림
 ## 7. API 목록
 
 번호(No)는 팀 API 명세서의 번호입니다. 요청·응답 예시 등 자세한 내용은 팀 노션 'API 명세서'에 있습니다.
+(2026-12-01 정리: '입력 정보 확인 링크 안내'는 따로 만들지 않고 17 챗봇 응답에 합쳐서, 그 뒤 번호를 한 칸씩 당겼습니다.)
 
 | No | 방식 | 주소 | 설명 | 로그인 |
 | --- | --- | --- | --- | --- |
@@ -196,39 +197,43 @@ docs/images/erd.png           # ERD 그림
 | 8 | GET | `/notices/{noticeId}` | 공고 상세 (공급정보·첨부·최신 정정공고 번호) | 필요 |
 | 9 | GET | `/notices/{noticeId}/rules` | 공고 자격 조건 (원문 근거·쪽수) | 필요 |
 | 10 | GET | `/notices/region-counts` | 지역별 공고 수 | 필요 |
-| 11 | POST | `/admin/notices/upload` | SH 공고문 PDF 등록 | 관리자 |
+| 11 | POST | `/admin/notices/upload` | SH 공고문 PDF 등록 (등록 뒤 AI 조건 추출이 자동으로 돌고 검수 대기) | 관리자 |
 | 12 | GET | `/input-fields` | 기본 입력 항목 | 필요 |
 | 13 | GET | `/notices/{noticeId}/extra-questions` | 공고별 추가 질문 | 필요 |
-| 15 | GET | `/judgments` | 전체 공고 판정 (기본 정보 8개) | 필요 |
-| 16 | POST | `/notices/{noticeId}/judgment` | 공고별 최종 판정 (추가 답변 포함) | 필요 |
-| 17 | POST | `/notices/{noticeId}/judgment/explanation` | 판정 근거 설명 (AI) | 필요 |
-| 18 | POST | `/chatbot/messages` | 챗봇 질의응답 (AI) | 필요 |
-| 19 | GET | `/chatbot/sessions` | 내 챗봇 대화 목록 (최근 활동 순) | 필요 |
-| 20 | GET | `/chatbot/sessions/{sessionId}/messages` | 내 챗봇 대화 메시지 내역 | 필요 |
-| 21 | DELETE | `/chatbot/sessions/{sessionId}` | 내 챗봇 대화 삭제 | 필요 |
-| 23 | GET | `/admin/reviews` | 검수 대상 목록 | 관리자 |
-| 24 | GET | `/admin/reviews/{noticeId}` | 검수 상세 (추출값·원문 근거·추출 기록) | 관리자 |
-| 26 | GET | `/admin/review-logs` | [모든 공고의 수정 이력](docs/api-26-admin-review-logs.md) | 관리자 |
-| 27 | GET | `/admin/reviews/{noticeId}/history` | [공고 조건 수정·검수 이력](docs/api-27-admin-review-history.md) | 관리자 |
-| 28 | POST | `/auth/signup` | 회원가입 | - |
-| 29 | GET | `/auth/check-email` | 이메일 중복 확인 | - |
-| 30 | POST | `/auth/login` | 로그인 | - |
-| 31 | POST | `/auth/refresh` | 토큰 재발급 | - |
-| 32 | POST | `/auth/logout` | 로그아웃 | - |
-| 33 · 34 | GET · PUT | `/users/me/profile` | 내 기본 정보 조회 · 수정 | 필요 |
-| 35 | DELETE | `/users/me` | 회원 탈퇴 | 필요 |
-| 36 · 37 | GET · PUT | `/users/me/notification-setting` | 알림 설정 조회 · 수정 | 필요 |
-| 38 · 39 | GET · POST | `/users/me/notification-interests` | 관심 조건 조회 · 등록 | 필요 |
-| 40 | DELETE | `/users/me/notification-interests/{interestId}` | 관심 조건 삭제 | 필요 |
-| 42 | GET | `/common/code/{commTypCd}` | 공통 코드 | - |
-| 43 · 44 | GET · PUT | `/users/me` | 내 계정 정보 조회 · 수정 | 필요 |
-| 45 | PUT | `/users/me/password` | 비밀번호 변경 | 필요 |
-| 46 | GET | `/regions` | 지역 목록 | - |
-| 47 | GET | `/admin/notices/sh` | SH 공고 등록 목록 | 관리자 |
+| 14 | GET | `/judgments` | 전체 공고 판정 (기본 정보 8개) | 필요 |
+| 15 | POST | `/notices/{noticeId}/judgment` | 공고별 최종 판정 (추가 답변 포함) | 필요 |
+| 16 | POST | `/notices/{noticeId}/judgment/explanation` | 판정 근거 설명 (AI) | 필요 |
+| 17 | POST | `/chatbot/messages` | 챗봇 질의응답 (AI) · 물어본 항목의 확인 사이트 링크 포함 | 필요 |
+| 18 | GET | `/chatbot/sessions` | 내 챗봇 대화 목록 (최근 활동 순) | 필요 |
+| 19 | GET | `/chatbot/sessions/{sessionId}/messages` | 내 챗봇 대화 메시지 내역 | 필요 |
+| 20 | DELETE | `/chatbot/sessions/{sessionId}` | 내 챗봇 대화 삭제 | 필요 |
+| 22 | GET | `/admin/reviews` | 검수 대상 목록 | 관리자 |
+| 23 | GET | `/admin/reviews/{noticeId}` | 검수 상세 (추출값·원문 근거·추출 기록) | 관리자 |
+| 24 | PUT | `/admin/rules/{ruleId}` | 검수 조건 수정 (수정 전후 값을 이력에 저장) | 관리자 |
+| 25 | POST | `/admin/reviews/{noticeId}/approve` | 검수 승인 (승인한 공고만 판정에 쓰임) | 관리자 |
+| 26 | GET | `/admin/review-logs` | [모든 공고의 수정·승인 이력](docs/api-26-admin-review-logs.md) (공고 제목 포함, 최신순) | 관리자 |
+| 27 | POST | `/auth/signup` | 회원가입 | - |
+| 28 | GET | `/auth/check-email` | 이메일 중복 확인 | - |
+| 29 | POST | `/auth/login` | 로그인 | - |
+| 30 | POST | `/auth/refresh` | 토큰 재발급 | - |
+| 31 | POST | `/auth/logout` | 로그아웃 | - |
+| 32 · 33 | GET · PUT | `/users/me/profile` | 내 기본 정보 조회 · 수정 | 필요 |
+| 34 | DELETE | `/users/me` | 회원 탈퇴 | 필요 |
+| 35 · 36 | GET · PUT | `/users/me/notification-setting` | 알림 설정 조회 · 수정 | 필요 |
+| 37 · 38 | GET · POST | `/users/me/notification-interests` | 관심 조건 조회 · 등록 | 필요 |
+| 39 | DELETE | `/users/me/notification-interests/{interestId}` | 관심 조건 삭제 | 필요 |
+| 41 | GET | `/common/code/{commTypCd}` | 공통 코드 | - |
+| 42 · 43 | GET · PUT | `/users/me` | 내 계정 정보 조회 · 수정 | 필요 |
+| 44 | PUT | `/users/me/password` | 비밀번호 변경 | 필요 |
+| 45 | GET | `/regions` | 지역 목록 | - |
+| 46 | GET | `/admin/notices/sh` | SH 공고 등록 목록 | 관리자 |
+| 47 | POST | `/admin/reviews/{noticeId}/rules` | 검수 조건 추가 | 관리자 |
+| 48 | GET | `/admin/notices/{noticeId}/pdf` | 검수 화면 공고문 PDF 보기 | 관리자 |
+| 명세 외 | GET | `/admin/reviews/{noticeId}/history` | [공고 1개의 수정·승인 이력](docs/api-27-admin-review-history.md) | 관리자 |
 
-내부에서 도는 작업: LH 공고 목록·상세·공급정보 수집(1~3), 공고문 내려받기(4), 조건 추출 Haiku · 재추출 Sonnet(5·6), 새 공고 알림 메일(41)
+내부에서 도는 작업: LH 공고 목록·상세·공급정보 수집(1~3), 공고문 내려받기(4), 조건 추출 Haiku · 재추출 Sonnet(5·6), 추천 알림 메일(21), 새 공고 알림 메일(40)
 
-아직 만들지 않은 것: 입력 정보 확인 링크(14), 추천 알림(22), 조건 수정·검수 승인(25)
+명세 API 48개를 모두 만들었습니다 (2026-12-01).
 
 ---
 
@@ -255,7 +260,7 @@ docs/images/erd.png           # ERD 그림
 
 결과는 `ELIGIBLE`(신청 가능) · `INELIGIBLE`(신청 불가) · `NEEDS_REVIEW`(확인 필요) 중 하나입니다. 확인 필요일 때는 이유(`reviewReason`: `NOTICE_NOT_APPROVED` 공고 조건 검수 중 / `ADDITIONAL_ANSWERS_REQUIRED` 추가 질문에 답하면 확정 가능 / `PROFILE_OR_RULES_UNAVAILABLE` 내 정보나 조건을 더 확인해야 함)를 함께 줍니다. 조건 코드와 입력 항목의 연결은 스키마 파일의 `rule_field` 등록 구문에 있습니다.
 
-판정 설명(17)은 같은 규칙 엔진의 결과를 Claude에 넘겨 문장으로 바꿉니다. `ANTHROPIC_API_KEY`나 `ANTHROPIC_EXPLANATION_MODEL`이 없거나 요청이 실패하면 `503 JUDGMENT_EXPLANATION_UNAVAILABLE`을 돌려줍니다.
+판정 설명(16)은 같은 규칙 엔진의 결과를 Claude에 넘겨 문장으로 바꿉니다. `ANTHROPIC_API_KEY`나 `ANTHROPIC_EXPLANATION_MODEL`이 없거나 요청이 실패하면 `503 JUDGMENT_EXPLANATION_UNAVAILABLE`을 돌려줍니다.
 
 ---
 
