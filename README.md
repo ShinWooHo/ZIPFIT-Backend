@@ -208,6 +208,8 @@ docs/images/erd.png           # ERD 그림
 | 21 | DELETE | `/chatbot/sessions/{sessionId}` | 내 챗봇 대화 삭제 | 필요 |
 | 23 | GET | `/admin/reviews` | 검수 대상 목록 | 관리자 |
 | 24 | GET | `/admin/reviews/{noticeId}` | 검수 상세 (추출값·원문 근거·추출 기록) | 관리자 |
+| 26 | GET | `/admin/review-logs` | [모든 공고의 수정 이력](docs/api-26-admin-review-logs.md) | 관리자 |
+| 27 | GET | `/admin/reviews/{noticeId}/history` | [공고 조건 수정·검수 이력](docs/api-27-admin-review-history.md) | 관리자 |
 | 28 | POST | `/auth/signup` | 회원가입 | - |
 | 29 | GET | `/auth/check-email` | 이메일 중복 확인 | - |
 | 30 | POST | `/auth/login` | 로그인 | - |
@@ -226,7 +228,7 @@ docs/images/erd.png           # ERD 그림
 
 내부에서 도는 작업: LH 공고 목록·상세·공급정보 수집(1~3), 공고문 내려받기(4), 조건 추출 Haiku · 재추출 Sonnet(5·6), 새 공고 알림 메일(41)
 
-아직 만들지 않은 것: 입력 정보 확인 링크(14), 추천 알림(22), 조건 수정·검수 승인(25·26), 수정 이력(27)
+아직 만들지 않은 것: 입력 정보 확인 링크(14), 추천 알림(22), 조건 수정·검수 승인(25)
 
 ---
 
