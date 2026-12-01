@@ -7,6 +7,7 @@ import com.example.zipfit.domain.Notice;
 import com.example.zipfit.domain.User;
 import com.example.zipfit.dto.chatbot.ChatbotConversationDetail;
 import com.example.zipfit.dto.chatbot.ChatbotRequest;
+import com.example.zipfit.dto.chatbot.ChatbotResponse.GuideLink;
 import com.example.zipfit.dto.chatbot.ChatbotSessionSummary;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse;
 import com.example.zipfit.dto.judgment.FinalJudgmentResponse.ReviewReason;
@@ -27,7 +28,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
@@ -93,7 +93,55 @@ class ChatbotServiceTest {
 
         assertEquals(10L, result.sessionId());
         assertEquals(answer.text(), result.answer());
-        assertFalse(result.guideLinks().isEmpty());
+        assertEquals(List.of(), result.guideLinks());
+    }
+
+    @Test
+    void returnsOnlyProfileLinksRelevantToTheQuestion() {
+        String question = "월소득과 차량가액은 어디서 확인해요?";
+        var expectedLinks = List.of(
+                new GuideLink("홈택스에서 소득금액증명 확인하기",
+                        "https://hometax.go.kr/websquare/websquare.html?w2xPath=/ui/pp/index_pp.xml&tmIdx=02&tm2lIdx=0206000000&tm3lIdx=0206070000"),
+                new GuideLink("보험개발원에서 차량기준가액 확인하기", "https://www.kidi.or.kr/user/car/carprice.do"));
+        var user = mock(User.class);
+        when(user.hasChatConsent()).thenReturn(true);
+        when(users.findById(7L)).thenReturn(Optional.of(user));
+        var answer = new ClaudeAnswer("마이페이지의 입력 도움을 참고해 주세요.", "chat-model", 50, 10);
+        when(claude.answer(anyMap())).thenAnswer(invocation -> {
+            Map<?, ?> context = invocation.getArgument(0);
+            assertEquals(expectedLinks, context.get("guideLinks"));
+            return answer;
+        });
+
+        var result = service.sendMessage(7L, new ChatbotRequest(question, null, null, null, null));
+
+        assertEquals(expectedLinks, result.guideLinks());
+    }
+
+    @Test
+    void usesThePreviousUserQuestionForRelevantFollowUpLinks() {
+        String question = "그건 어디서 볼 수 있어?";
+        var session = new Session(10L, null);
+        var history = List.of(new Message("user", "가구원 수는 어디서 확인해요?"),
+                new Message("assistant", "등본에서 확인할 수 있어요."));
+        var expectedLinks = List.of(new GuideLink("정부24에서 주민등록등본 확인하기",
+                "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A01010001&CappBizCD=13100000015"));
+        when(chats.findSession(7L, 10L)).thenReturn(session);
+        when(chats.findRecentMessages(10L)).thenReturn(history);
+        var user = mock(User.class);
+        when(user.hasChatConsent()).thenReturn(true);
+        when(users.findById(7L)).thenReturn(Optional.of(user));
+        var answer = new ClaudeAnswer("정부24에서 확인할 수 있어요.", "chat-model", 50, 10);
+        when(claude.answer(anyMap())).thenAnswer(invocation -> {
+            Map<?, ?> context = invocation.getArgument(0);
+            assertEquals(expectedLinks, context.get("guideLinks"));
+            assertEquals(history, context.get("history"));
+            return answer;
+        });
+
+        var result = service.sendMessage(7L, new ChatbotRequest(question, null, 10L, null, null));
+
+        assertEquals(expectedLinks, result.guideLinks());
     }
 
     @Test
