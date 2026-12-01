@@ -9,6 +9,7 @@ import com.example.zipfit.dto.chatbot.ChatbotSessionSummary;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.repository.ChatbotRepository;
+import com.example.zipfit.repository.ChatbotRepository.Message;
 import com.example.zipfit.repository.NoticeRepository;
 import com.example.zipfit.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -17,17 +18,38 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
 public class ChatbotService {
-    // 모델이 만든 URL 대신 서버에서 정한 확인 링크를 응답에 담는다.
-    private static final List<GuideLink> INPUT_GUIDE_LINKS = List.of(
-            new GuideLink("소득 정보 확인 · 국세청 홈택스", "https://www.hometax.go.kr/"),
-            new GuideLink("복지서비스 및 모의계산 안내 · 복지로", "https://www.bokjiro.go.kr/ssis-tbu/")
+    // 마이페이지의 추가 정보 항목별 확인 사이트와 같은 주소를 사용한다.
+    private static final List<GuideRule> PROFILE_GUIDE_RULES = List.of(
+            new GuideRule(new GuideLink("정부24에서 주민등록등본 확인하기",
+                    "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A01010001&CappBizCD=13100000015"),
+                    List.of("생년월일", "나이", "몇 살", "연령", "주민등록등본", "가구원", "세대원", "등본")),
+            new GuideRule(new GuideLink("청약홈에서 주택소유 확인하기",
+                    "https://www.applyhome.co.kr/ap/apd/selectHousePosesnList.do"),
+                    List.of("무주택", "주택 소유", "주택소유", "주택 보유", "집 소유", "집이 있", "집을 보유",
+                            "집을 가지고", "분양권", "입주권", "청약홈")),
+            new GuideRule(new GuideLink("홈택스에서 소득금액증명 확인하기",
+                    "https://hometax.go.kr/websquare/websquare.html?w2xPath=/ui/pp/index_pp.xml&tmIdx=02&tm2lIdx=0206000000&tm3lIdx=0206070000"),
+                    List.of("소득", "월급", "급여", "연봉", "근로소득", "월수입", "세전", "세후")),
+            new GuideRule(new GuideLink("마이홈 자가진단에서 자산 기준 확인하기",
+                    "https://www.myhome.go.kr/hws/portal/dgn/selectSelfDiagnosisIntroView.do"),
+                    List.of("총자산", "자산", "재산", "부동산", "예금", "적금", "주식", "금융자산")),
+            new GuideRule(new GuideLink("보험개발원에서 차량기준가액 확인하기",
+                    "https://www.kidi.or.kr/user/car/carprice.do"),
+                    List.of("자동차", "차량", "차값", "중고차", "차량가액", "자동차가액"))
     );
+    private static final List<GuideLink> ALL_PROFILE_GUIDE_LINKS = PROFILE_GUIDE_RULES.stream()
+            .map(GuideRule::link).toList();
+    private static final List<String> GENERAL_PROFILE_QUESTION_KEYWORDS =
+            List.of("내 정보", "추가 정보", "입력 정보", "입력한 정보", "마이페이지", "프로필", "각 항목");
+    private static final List<String> FOLLOW_UP_QUESTION_KEYWORDS =
+            List.of("그거", "그건", "그 정보", "그 항목", "해당 정보", "어디서 확인", "어디서 볼", "확인 사이트", "링크 알려");
 
     private final JudgmentService judgmentService;
     private final ChatbotRepository chatbotRepository;
@@ -43,12 +65,13 @@ public class ChatbotService {
         if (request.noticeId() != null && !Objects.equals(request.noticeId(), noticeId)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        // answers는 현재 요청의 판정 근거를 계산하는 데만 쓰고 대화 기록에는 질문 본문을 저장한다.
         Map<String, JsonNode> answers = request.answers() == null ? Map.of() : request.answers();
         String message = request.message().strip();
+        List<Message> history = session == null ? List.of() : chatbotRepository.findRecentMessages(session.id());
+        List<GuideLink> guideLinks = findGuideLinks(message, history);
         Map<String, Object> context = new LinkedHashMap<>();
         context.put("question", message);
-        context.put("guideLinks", INPUT_GUIDE_LINKS);
+        context.put("guideLinks", guideLinks);
         // 공고가 없는 입력 도움 대화에는 공고별 추가 답변을 받을 수 없다.
         if (noticeId == null) {
             if (!answers.isEmpty()) {
@@ -71,7 +94,7 @@ public class ChatbotService {
         }
         if (session != null) {
             // 최근 대화는 후속 질문의 맥락으로 전달하고, 현재 판정 근거는 이번 요청에서 새로 계산한다.
-            context.put("history", chatbotRepository.findRecentMessages(session.id()));
+            context.put("history", history);
         }
 
         var user = userRepository.findById(userId)
@@ -87,7 +110,43 @@ public class ChatbotService {
         // Claude가 응답한 뒤에만 질문·답변을 저장한다. 외부 응답을 기다리는 동안 대화 행을 잠그지 않는다.
         var answer = claude.answer(context);
         long sessionId = chatbotRepository.saveTurn(userId, session, noticeId, message, answer);
-        return new ChatbotResponse(sessionId, answer.text(), INPUT_GUIDE_LINKS);
+        return new ChatbotResponse(sessionId, answer.text(), guideLinks);
+    }
+
+    private static List<GuideLink> findGuideLinks(String question, List<Message> history) {
+        String normalizedQuestion = question.toLowerCase(Locale.ROOT);
+        List<GuideLink> matchingLinks = findGuideLinksForQuestion(normalizedQuestion);
+        if (!matchingLinks.isEmpty()
+                || FOLLOW_UP_QUESTION_KEYWORDS.stream().noneMatch(normalizedQuestion::contains)) {
+            return matchingLinks;
+        }
+        return history.stream()
+                .filter(message -> "user".equals(message.role()))
+                .map(Message::content)
+                .filter(Objects::nonNull)
+                .reduce((first, next) -> next)
+                .map(previousQuestion -> findGuideLinksForQuestion(previousQuestion.toLowerCase(Locale.ROOT)))
+                .orElseGet(List::of);
+    }
+
+    private static List<GuideLink> findGuideLinksForQuestion(String normalizedQuestion) {
+        List<GuideLink> matchingLinks = matchingGuideLinks(normalizedQuestion);
+        if (!matchingLinks.isEmpty()) {
+            return matchingLinks;
+        }
+        return GENERAL_PROFILE_QUESTION_KEYWORDS.stream().anyMatch(normalizedQuestion::contains)
+                ? ALL_PROFILE_GUIDE_LINKS
+                : List.of();
+    }
+
+    private static List<GuideLink> matchingGuideLinks(String normalizedQuestion) {
+        return PROFILE_GUIDE_RULES.stream()
+                .filter(rule -> rule.keywords().stream().anyMatch(normalizedQuestion::contains))
+                .map(GuideRule::link)
+                .toList();
+    }
+
+    private record GuideRule(GuideLink link, List<String> keywords) {
     }
 
     public List<ChatbotSessionSummary> findSessions(long userId) {
