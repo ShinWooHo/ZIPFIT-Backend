@@ -1,0 +1,4 @@
+zipfit:
+  recommendation:
+    cron: "${ZIPFIT_RECOMMENDATION_CRON:0 0 * * * *}"
+    frontend-url: "${ZIPFIT_FRONTEND_URL:}"

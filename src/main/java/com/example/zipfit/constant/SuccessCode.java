@@ -36,6 +36,7 @@ public enum SuccessCode {
     SIGNUP_SUCCESS(HttpStatus.CREATED, "회원가입이 완료되었습니다."),
     EMAIL_AVAILABLE(HttpStatus.OK, "사용할 수 있는 이메일 입니다."),
     LOGIN_SUCCESS(HttpStatus.OK, "로그인 됐습니다."),
+    RECOMMENDATION_TEST_MAIL_ACCEPTED(HttpStatus.OK, "테스트 메일을 SMTP 서버가 접수했습니다."), // 메일 서버가 발송을 받아들였을 때 써요.
     LOGOUT_SUCCESS(HttpStatus.OK, "로그아웃 됐습니다."),
     MY_ACCOUNT_FETCHED(HttpStatus.OK, "계정 정보를 조회했습니다."),
     PASSWORD_CHANGED(HttpStatus.OK, "비밀번호를 변경했습니다. 다시 로그인해 주세요."),
