@@ -65,4 +65,27 @@ class AdminReviewHistoryTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("NOTICE_NOT_FOUND"));
     }
+
+    @Test
+    void 모든_공고의_수정_이력을_공고_제목과_함께_조회한다() throws Exception {
+        var extractRepository = mock(NoticeExtractRepository.class);
+        var controller = new AdminController(mock(ShNoticeUploadService.class), mock(NoticeFileRepository.class),
+                mock(NoticeRepository.class), extractRepository, mock(NoticeRuleReviewService.class),
+                mock(NoticePdfService.class));
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        var history = List.of(new NoticeExtractRepository.AllReviewHistory(3L, 108L, "청년안심주택 입주자 모집",
+                42L, 7L, "관리자", "{\"valueNum\":3000000}", "{\"valueNum\":3200000}", "EDIT",
+                LocalDateTime.parse("2026-12-01T10:00:00")));
+        when(extractRepository.findAllReviewHistory()).thenReturn(history);
+
+        mvc.perform(get("/admin/review-logs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("ADMIN_REVIEW_LOGS_FETCHED"))
+                .andExpect(jsonPath("$.data[0].reviewId").value(3))
+                .andExpect(jsonPath("$.data[0].noticeId").value(108))
+                .andExpect(jsonPath("$.data[0].noticeTitle").value("청년안심주택 입주자 모집"))
+                .andExpect(jsonPath("$.data[0].adminName").value("관리자"));
+
+        verify(extractRepository).findAllReviewHistory();
+    }
 }

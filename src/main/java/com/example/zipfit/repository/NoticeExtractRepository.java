@@ -102,6 +102,23 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                                 String beforeValue, String afterValue, String resultStatus,
                                 LocalDateTime reviewedAt) {}
 
+    public List<AllReviewHistory> findAllReviewHistory() {
+        return jdbcClient.sql("""
+                SELECT l.review_id AS reviewId, l.notice_id AS noticeId, n.title AS noticeTitle,
+                       l.rule_id AS ruleId, l.admin_id AS adminId, u.name AS adminName,
+                       l.before_value AS beforeValue, l.after_value AS afterValue,
+                       l.result_status AS resultStatus, l.reviewed_at AS reviewedAt
+                FROM review_log l
+                LEFT JOIN notice n ON n.notice_id = l.notice_id
+                LEFT JOIN users u ON u.user_id = l.admin_id
+                ORDER BY l.reviewed_at DESC, l.review_id DESC
+                """).query(AllReviewHistory.class).list();
+    }
+
+    public record AllReviewHistory(long reviewId, long noticeId, String noticeTitle, Long ruleId, Long adminId,
+                                   String adminName, String beforeValue, String afterValue, String resultStatus,
+                                   LocalDateTime reviewedAt) {}
+
     public Optional<Long> lockReviewRule(long ruleId) {
         return jdbcClient.sql("""
                 SELECT n.notice_id

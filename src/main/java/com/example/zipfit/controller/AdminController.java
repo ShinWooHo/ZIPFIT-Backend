@@ -10,6 +10,7 @@ import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
 import com.example.zipfit.jwt.JwtPrincipal;
 import com.example.zipfit.repository.NoticeExtractRepository;
+import com.example.zipfit.repository.NoticeExtractRepository.AllReviewHistory;
 import com.example.zipfit.repository.NoticeExtractRepository.ExtractionRunSummary;
 import com.example.zipfit.repository.NoticeExtractRepository.ReviewHistory;
 import com.example.zipfit.repository.NoticeExtractRepository.ReviewRule;
@@ -105,6 +106,12 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
         }
         return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_HISTORY_FETCHED,
                 noticeExtractRepository.findReviewHistory(noticeId));
+    }
+
+    @GetMapping("/review-logs")
+    public ResponseEntity<ApiResponse<List<AllReviewHistory>>> getAllReviewHistory() {
+        return ResponseUtil.success(SuccessCode.ADMIN_REVIEW_LOGS_FETCHED,
+                noticeExtractRepository.findAllReviewHistory());
     }
 
     @PostMapping(value = "/reviews/{noticeId}/rules", consumes = MediaType.APPLICATION_JSON_VALUE)
