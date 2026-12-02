@@ -16,6 +16,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException; // 서버가 폼을 읽는 중 업로드 한도를 넘으면 발생
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
 
 import java.util.ArrayList;
 import java.util.List;
@@ -135,5 +140,49 @@ public class GlobalExceptionHandler {
         List<FieldErrorDetail> errors = List.of(new FieldErrorDetail(e.getName(), "형식이 올바르지 않습니다."));
 
         return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode, errors));
+    }
+
+    /**
+     * 없는 주소로 요청했을 때 처리
+     * 예: /no-such-path -> 404 (전에는 마지막 안전망에 걸려 500이 나갔음)
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotFound(NoResourceFoundException e) {
+        ErrorCode errorCode = ErrorCode.NOT_FOUND;
+
+        return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode));
+    }
+
+    /**
+     * 주소는 있는데 요청 방식(GET, POST 등)이 틀렸을 때 처리
+     * 예: GET /auth/login -> 405
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
+        ErrorCode errorCode = ErrorCode.METHOD_NOT_ALLOWED;
+
+        return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode));
+    }
+
+    /**
+     * 꼭 보내야 하는 주소 값(@RequestParam)이 빠졌을 때 처리
+     * 예: /auth/check-email (email 없음) -> 400 + errors
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingParameter(MissingServletRequestParameterException e) {
+        ErrorCode errorCode = ErrorCode.INVALID_INPUT;
+
+        List<FieldErrorDetail> errors = List.of(new FieldErrorDetail(e.getParameterName(), "필수 값입니다."));
+        return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode, errors));
+    }
+
+    /**
+     * 요청 본문의 형식(Content-Type)이 JSON이 아닐 때 처리
+     * 예: text/plain으로 보낸 로그인 요청 -> 415
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException e) {
+        ErrorCode errorCode = ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+        return ResponseEntity.status(errorCode.getStatus()).body(ApiResponse.fail(errorCode));
     }
 }

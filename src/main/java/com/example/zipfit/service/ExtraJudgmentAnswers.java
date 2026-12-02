@@ -34,8 +34,9 @@ record ExtraJudgmentAnswers(Map<String, ExtraQuestionResponse> questions, Map<St
     private static boolean isValid(ExtraQuestionResponse question, JsonNode value) {
         // 입력 타입은 클라이언트가 보낸 값이 아닌 DB의 질문 정의에서 가져온다.
         return switch (question.inputType()) {
-            case "NUMBER" -> value.isNumber();
-            case "DATE" -> value.isString() && readDate(value.asString()) != null;
+            // 자녀 수, 납입 횟수처럼 세는 값이라 음수는 받지 않는다.
+            case "NUMBER" -> value.isNumber() && value.decimalValue().signum() >= 0;
+            case "DATE" -> value.isString() && isAllowedDate(readDate(value.asString()));
             case "SELECT" -> isOption(question, value);
             case "MULTI" -> isOptionList(question, value);
             // 거주 지역은 "부산광역시 수영구 광안동"처럼 시·도부터 읍·면·동까지 띄어 쓴 글자로 받는다.
@@ -65,6 +66,13 @@ record ExtraJudgmentAnswers(Map<String, ExtraQuestionResponse> questions, Map<St
 
     private static boolean hasOption(ExtraQuestionResponse question, String value) {
         return question.choiceOptions().stream().anyMatch(option -> option.value().equals(value));
+    }
+
+    // 추가 질문의 날짜는 자녀 출생일이다. 태아는 출산 예정일로 답하므로 1년 뒤까지는 받고,
+    // 그보다 먼 미래와 1900년 이전 날짜는 잘못 넣은 값으로 보고 받지 않는다.
+    private static boolean isAllowedDate(LocalDate date) {
+        return date != null && !date.isBefore(LocalDate.of(1900, 1, 1)) &&
+                !date.isAfter(LocalDate.now().plusYears(1));
     }
 
     private static LocalDate readDate(String value) {

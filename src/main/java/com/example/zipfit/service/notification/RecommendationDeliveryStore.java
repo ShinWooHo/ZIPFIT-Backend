@@ -51,9 +51,10 @@ public class RecommendationDeliveryStore {
                      AND v.noti_type = 'REC_NEEDS_REVIEW' AND v.status = 'SENT'
                 LEFT JOIN notification_log m ON m.user_id = :userId AND m.notice_id = n.notice_id
                      AND m.noti_type = 'REC_REMINDER' AND m.status = 'SENT'
-                WHERE (n.status IS NULL OR n.status <> '접수마감')
-                  AND (n.apply_end_date IS NULL OR n.apply_end_date >= :today)
-                  AND (n.close_date IS NULL OR n.close_date >= :today)
+                WHERE n.extract_status = 'APPROVED'
+                  AND (n.status IS NULL OR n.status <> '접수마감')
+                     AND (n.apply_end_date IS NULL OR n.apply_end_date >= :today)
+                     AND (n.close_date IS NULL OR n.close_date >= :today)
                 """).param("userId", userId).param("today", today)
                 .query((rs, row) -> new Candidate(
                         new NewNotice(rs.getLong("notice_id"), null, null, rs.getString("region"),
