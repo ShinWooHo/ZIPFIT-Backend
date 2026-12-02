@@ -2,6 +2,7 @@ package com.example.zipfit.client;
 
 import com.example.zipfit.dto.lh.LhNoticeItem;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -22,6 +23,7 @@ import java.time.Duration;
  */
 
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class LhApiClient {
@@ -82,7 +84,7 @@ public class LhApiClient {
                 return restClient.get().uri(uri, args).retrieve().body(type);  // 성공하면 바로 응답 반환
             } catch (ResourceAccessException e) {                              // 연결 끊김·타임아웃이면 여기로
                 String reason = e.getMostSpecificCause().getClass().getSimpleName();   // 에러 종류 이름만 (키 노출 방지)
-                System.out.println("=====LH 호출 실패 " + attempt + "번째: " + reason + "=====");
+                log.warn("LH 호출 실패 {}번째: {}", attempt, reason);
                 if (attempt == 3) {                                            // 3번 다 실패하면 포기
                     throw e;
                 }

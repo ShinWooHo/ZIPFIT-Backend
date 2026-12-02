@@ -45,14 +45,18 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
             """)
     List<Notice> findLhOpenClosedBefore(@Param("day") java.time.LocalDateTime day);
 
-    // 접수마감이 아닌 대상 유형 LH 공고 중 첨부파일 목록을 아직 못 받은 공고 번호 (새 공고부터)
+    // 접수마감이 아닌 대상 유형 LH 공고 중 상세 API에서 받을 것이 남은 공고 번호 (새 공고부터)
+    // (가) 첨부파일 목록을 아직 못 받음 (나) 접수 기간이 비어 있음 (다) 공급정보 소재지를 아직 안 찾아봄(NULL)
+    // 소재지는 한 번 찾아보면 못 찾아도 빈 글자로 남겨서 (다)에 다시 잡히지 않음
     @Query("""
             SELECT n.id FROM Notice n
             WHERE n.source = 'LH' AND n.status <> '접수마감' AND n.aisTpCd IN :aisTypes
-              AND NOT EXISTS (SELECT 1 FROM NoticeFile f WHERE f.notice = n)
+              AND (NOT EXISTS (SELECT 1 FROM NoticeFile f WHERE f.notice = n)
+                   OR (n.applyStartDate IS NULL AND n.applyEndDate IS NULL)
+                   OR EXISTS (SELECT 1 FROM SupplyUnit s WHERE s.notice = n AND s.location IS NULL))
             ORDER BY n.id DESC
             """)
-    List<Long> findOpenTargetIdsWithoutFiles(@Param("aisTypes") List<String> aisTypes, Pageable pageable);
+    List<Long> findOpenTargetIdsNeedingDetail(@Param("aisTypes") List<String> aisTypes, Pageable pageable);
 
     // 접수마감이 아닌 대상 유형 LH 공고 중 공급정보를 아직 못 받은 공고 번호 (새 공고부터)
     @Query("""
@@ -63,12 +67,14 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
             """)
     List<Long> findOpenTargetIdsWithoutSupplies(@Param("aisTypes") List<String> aisTypes, Pageable pageable);
 
-    // 목록 조회. 토지(01)·상가(22) 제외, 정정된 원공고 숨김, 유형·지역은 값이 있을 때만 필터
+    // 목록 조회. 토지(01)·상가(22)와 공공분양(신혼희망)(39)·가정어린이집(40) 제외, 정정된 원공고 숨김, 유형·지역은 값이 있을 때만 필터
+    // 공공분양과 가정어린이집은 개인이 입주하는 임대주택이 아니라 서비스 대상이 아님
     // SH 공고는 LH 유형 코드가 비어 있어서(NULL) IS NULL을 같이 봐야 목록에 나옴 (NULL은 NOT IN 비교에서 빠짐)
     // 정렬은 최신 게시일 순. SH 공고는 게시일이 없어 등록 시각으로 대신하고, 같은 날짜면 공고 번호로 한 번 더 정렬
     @Query("""
             SELECT n FROM Notice n
             WHERE (n.uppAisTpCd IS NULL OR n.uppAisTpCd NOT IN ('01', '22'))
+              AND (n.aisTpCd IS NULL OR n.aisTpCd NOT IN ('39', '40'))
               AND n.id NOT IN (
                   SELECT c.originalNoticeId FROM Notice c
                   WHERE c.originalNoticeId IS NOT NULL)
@@ -90,6 +96,7 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
                 COUNT(n))
             FROM Notice n
             WHERE (n.uppAisTpCd IS NULL OR n.uppAisTpCd NOT IN ('01', '22'))
+              AND (n.aisTpCd IS NULL OR n.aisTpCd NOT IN ('39', '40'))
               AND n.id NOT IN (
                   SELECT c.originalNoticeId FROM Notice c
                   WHERE c.originalNoticeId IS NOT NULL)

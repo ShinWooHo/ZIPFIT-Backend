@@ -3,11 +3,13 @@ package com.example.zipfit.service;
 import com.example.zipfit.client.LhApiClient;
 import com.example.zipfit.repository.NoticeRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.zipfit.dto.lh.LhNoticeItem;
 import com.example.zipfit.domain.Notice;
 import com.example.zipfit.dto.lh.LhScheduleItem;
+import com.example.zipfit.dto.lh.LhComplexItem;
 import com.example.zipfit.dto.lh.LhFileItem;
 import com.example.zipfit.domain.NoticeFile;
 import com.example.zipfit.repository.NoticeFileRepository;
@@ -27,6 +30,7 @@ import com.example.zipfit.dto.lh.LhSupplyItem;
 import com.example.zipfit.domain.SupplyUnit;
 import com.example.zipfit.repository.SupplyUnitRepository;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NoticeCollectService {
@@ -45,6 +49,28 @@ public class NoticeCollectService {
             return null;
         }
         return LocalDate.parse(text, DOT_DATE).atStartOfDay();
+    }
+
+    // 접수 일정의 날짜. 유형에 따라 "2026.12.01"이나 "2026-12-31 18:00"으로 와서 날짜 부분만 읽음
+    // 모양이 다르면 null (공고 한 건의 접수일을 못 읽었다고 상세 수집 전체를 실패시키지 않음)
+    static LocalDateTime toScheduleDate(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String day = text.strip();
+        if (day.length() > 10) {
+            day = day.substring(0, 10); // 뒤에 붙은 시각은 버림
+        }
+        try {
+            return LocalDate.parse(day.replace('-', '.'), DOT_DATE).atStartOfDay();
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    // 둘 중 값이 있는 쪽. 둘 다 비었으면 null
+    private static String firstNonBlank(String first, String second) {
+        return first != null && !first.isBlank() ? first : second != null && !second.isBlank() ? second : null;
     }
 
     // 글자를 숫자로 바꿈. 비었거나 숫자가 아니면 null (모름으로 둠)
@@ -110,7 +136,7 @@ public class NoticeCollectService {
 
         int totalPages = (allCount + 9) / 10;
 
-        System.out.println("=====전체 " + allCount + "개, " + totalPages + "페이지=====");
+        log.info("목록 수집 {} {}: 전체 {}개, {}페이지", uppAisTpCd, status, allCount, totalPages);
 
         int saved = 0;
         for (int page = 1; page <= totalPages; page++) {
@@ -122,7 +148,6 @@ public class NoticeCollectService {
                 saveOrUpdate(item);
                 saved++;
             }
-            System.out.println("=====" + page + "페이지 저장 완료=====");
         }
         return saved;
     }
@@ -181,7 +206,7 @@ public class NoticeCollectService {
                 }
             }
         }
-        System.out.println("===== 정정공고 " + corrections.size() + "건 중 " + linked + "건 앞 판과 연결 =====");
+        log.info("정정공고 {}건 중 {}건 앞 판과 연결", corrections.size(), linked);
         return linked;
     }
 
@@ -234,7 +259,7 @@ public class NoticeCollectService {
                         .notice(notice)
                         .complexName(item.complexName())
                         .houseType(item.houseType())
-                        .supplyCount(toInt(item.supplyCount()))
+                        .supplyCount(toInt(firstNonBlank(item.supplyCount(), item.totalCount())))
                         .location(item.location())
                         .build());
             }
@@ -256,7 +281,7 @@ public class NoticeCollectService {
                 }
             }
         }
-        System.out.println("===== 공급정보 저장: " + items.size() + "줄 =====");
+        log.info("공급정보 저장: 공고 {} {}줄", noticeId, items.size());
     }
 
     // 공고 하나의 상세 API를 불러 접수 시작·마감일을 채움
@@ -272,13 +297,15 @@ public class NoticeCollectService {
         LocalDateTime start = null;   // 가장 이른 접수 시작일
         LocalDateTime end = null;     // 가장 늦은 접수 마감일
         for (LhScheduleItem s : schedules) {
-            LocalDateTime st = toDateTime(s.applyStart());
-            LocalDateTime ed = toDateTime(s.applyEnd());
+            LocalDateTime st = toScheduleDate(firstNonBlank(s.applyStart(), s.applyStartTime()));
+            LocalDateTime ed = toScheduleDate(firstNonBlank(s.applyEnd(), s.applyEndTime()));
             if (st != null && (start == null || st.isBefore(start))) start = st;   // 더 이르면 교체
             if (ed != null && (end == null || ed.isAfter(end))) end = ed;           // 더 늦으면 교체
         }
 
-        notice.updateFromDetail(start, end);   // 값만 바꾸면 끝나는 시점에 자동 UPDATE
+        // 이번 응답에서 못 읽은 날짜는 이미 있던 값을 그대로 둠 (응답이 비었을 때 접수일이 지워지지 않게)
+        notice.updateFromDetail(start != null ? start : notice.getApplyStartDate(),
+                end != null ? end : notice.getApplyEndDate());   // 값만 바꾸면 끝나는 시점에 자동 UPDATE
 
         List<LhFileItem> files = lhApiClient.parseBlock(body, "dsAhflInfo", LhFileItem.class);
         int newFiles = 0;   // 이번에 새로 저장한 파일 수
@@ -295,6 +322,43 @@ public class NoticeCollectService {
                     .build());
             newFiles++;
         }
-        System.out.println("===== 상세 저장: " + start + " ~ " + end + ", 새 첨부 " + newFiles + "개 =====");
+        // 일정도 첨부도 없는 응답은 정상 응답이 아닐 수 있어 소재지를 "찾아봤음"으로 남기지 않음 (다음에 다시 시도)
+        boolean looksValid = !schedules.isEmpty() || !files.isEmpty();
+        int located = looksValid
+                ? fillLocations(noticeId, lhApiClient.parseBlock(body, "dsSbd", LhComplexItem.class)) : 0;
+        log.info("상세 저장: 공고 {} 접수 {} ~ {}, 새 첨부 {}개, 소재지 {}줄", noticeId, start, end, newFiles, located);
+    }
+
+    private static final int LOCATION_LENGTH = 200; // supply_unit.location 칸 길이
+
+    // 공급정보의 빈 소재지를 상세 응답의 단지 주소(dsSbd)로 채움. 단지명이 같은 줄에 넣음
+    // 공급정보 API에는 주소가 없어서 상세를 받을 때 채워야 함
+    // 주소를 못 찾은 줄은 빈 글자로 남김: null은 "아직 안 찾아봄"이라 상세 수집 대상에 다시 잡히기 때문
+    private int fillLocations(Long noticeId, List<LhComplexItem> complexes) {
+        Map<String, String> addresses = new LinkedHashMap<>(); // 단지명 -> 주소
+        for (LhComplexItem complex : complexes) {
+            String address = firstNonBlank(complex.address(), null);
+            if (complex.complexName() == null || address == null) {
+                continue;
+            }
+            String detail = firstNonBlank(complex.detail(), null);
+            String full = detail == null ? address.strip() : address.strip() + " " + detail.strip();
+            if (full.length() > LOCATION_LENGTH) {
+                full = full.substring(0, LOCATION_LENGTH); // 칸 길이를 넘으면 저장이 실패해 상세 전체가 취소됨
+            }
+            addresses.putIfAbsent(complex.complexName().strip(), full);
+        }
+        int filled = 0;
+        for (SupplyUnit unit : supplyUnitRepository.findByNoticeIdOrderByIdAsc(noticeId)) {
+            if (unit.getLocation() != null) {
+                continue; // 이미 채웠거나 찾아봤던 줄
+            }
+            String address = unit.getComplexName() == null ? null : addresses.get(unit.getComplexName().strip());
+            unit.updateLocation(address == null ? "" : address); // 값만 바꾸면 끝날 때 자동 UPDATE
+            if (address != null) {
+                filled++;
+            }
+        }
+        return filled;
     }
 }
