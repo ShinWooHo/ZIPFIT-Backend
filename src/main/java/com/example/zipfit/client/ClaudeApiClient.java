@@ -39,6 +39,11 @@ public class ClaudeApiClient {
             답변은 화면에 글자 그대로 보입니다. 제목(#), 굵게(**), 표, [글자](주소) 같은 꾸밈 기호를 쓰지 마세요.
             문단은 줄바꿈으로 나누고, 목록이 필요하면 줄 앞에 "- "만 쓰세요.
             """;
+
+    // 범위 밖 질문에 그대로 돌려주는 문장, 아래 CHATBOT_PROMPT 안의 문장과 글자가 같아야 한다.
+    public static final String OUT_OF_SCOPE_ANSWER =
+            "공공임대주택 공고 조건, 판정 근거, 입력 정보 확인에 관한 질문에만 답변할 수 있어요.";
+
     // 질문과 대화 이력은 참고 자료로 전달하고 답변 범위와 판정 근거는 시스템 지시에서 정한다.
     private static final String CHATBOT_PROMPT = """
             ZIPFIT 공공임대주택 안내 챗봇입니다. 사용자의 현재 질문에 한국어로 짧고 쉽게 답하세요.
