@@ -125,6 +125,7 @@ API를 직접 호출해 보려면 IntelliJ에서 `http/notice.http`를 열어 �
 ## 4. 환경 변수
 
 **값은 README와 깃허브 어디에도 적지 않습니다.** 팀원은 팀장에게 받거나 각자 만듭니다.
+필요한 키 이름은 저장소의 `.env.example`에 모아 두었습니다. 복사해서 `.env`로 이름을 바꾸고 값을 채우면 백엔드가 실행 폴더의 `.env`를 읽습니다.
 
 | 키 | 필수 | 용도 |
 | --- | --- | --- |
@@ -142,6 +143,9 @@ API를 직접 호출해 보려면 IntelliJ에서 `http/notice.http`를 열어 �
 | `NEW_NOTICE_MAIL_ENABLED` | 선택 (기본 `false`) | `true`면 새 공고 알림 메일을 보냄 |
 | `NEW_NOTICE_MAIL_CRON` | 선택 (기본 매시 5분) | 알림 메일 보내는 주기 (cron) |
 | `ZIPFIT_NOTICE_SCHEDULE_ENABLED` | 선택 (기본 꺼짐) | `true`면 LH 공고 수집 · PDF 내려받기 · 조건 추출을 1시간마다 실행 (Claude 비용이 들어 한 서버에서만 켭니다) |
+| `ZIPFIT_NOTICE_SCHEDULE_LIMIT` | 선택 (기본 `50`) | 예약 실행 한 번에 받고 추출할 공고 최대 건수 |
+| `ZIPFIT_RECOMMENDATION_CRON` | 선택 (기본 매시 정각) | 추천 알림 메일 주기 (cron, `mail` 프로필을 켰을 때만) |
+| `ZIPFIT_FRONTEND_URL` | 추천 메일 사용 시 | 추천 메일 속 공고 링크 앞부분 (예: `http://localhost:5173`) |
 
 ---
 
