@@ -16,7 +16,7 @@ public record UpdateReviewRuleRequest(
         @NotBlank @Size(max = 40) String fieldCode,
         @Positive @Max(127) Integer householdSize,
         @NotNull ValueState valueState,
-        @Digits(integer = 13, fraction = 2) BigDecimal valueNum,
+        @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal valueNum,
         @Size(max = 200) String valueText,
         @Size(max = 50) String incomeBasis,
         @Size(max = 20) String addonKind,

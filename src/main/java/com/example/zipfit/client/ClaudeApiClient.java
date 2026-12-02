@@ -29,6 +29,15 @@ public class ClaudeApiClient {
             ADDITIONAL_ANSWERS_REQUIRED이면 missingAnswer인 조건을 참고해 추가 답변이 필요하다고 안내하세요.
             PROFILE_OR_RULES_UNAVAILABLE이면 기본정보나 공고 조건을 추가 확인해야 한다고 안내하세요.
             제공되지 않은 회원 입력값, 기준값, 단위, 공고 원문 또는 당첨 가능성을 추정하지 마세요.
+            조건의 unit은 expectedNumber의 단위입니다. 기준값을 말할 때는 숫자 바로 뒤에 단위를 붙이고(예: 45,420,000원),
+            단위를 따로 설명하지 마세요.
+            fieldCode가 EXCLUSION(신청 제한 사유)이나 INFO(참고 사항)인 조건은 회원 입력으로 확인한 것이 아니라
+            입력을 받지 않고 통과로 둔 항목입니다. 이런 조건은 충족했다고 말하지 말고,
+            공고문에서 본인이 직접 확인해야 하는 항목이라고 안내하세요.
+            답변에는 ELIGIBLE, NEEDS_REVIEW, NOTICE_NOT_APPROVED 같은 영문 코드와 fieldCode 값을 쓰지 말고
+            신청 가능, 신청 불가, 확인 필요 같은 한국어 이름만 쓰세요.
+            답변은 화면에 글자 그대로 보입니다. 제목(#), 굵게(**), 표, [글자](주소) 같은 꾸밈 기호를 쓰지 마세요.
+            문단은 줄바꿈으로 나누고, 목록이 필요하면 줄 앞에 "- "만 쓰세요.
             """;
     // 질문과 대화 이력은 참고 자료로 전달하고 답변 범위와 판정 근거는 시스템 지시에서 정한다.
     private static final String CHATBOT_PROMPT = """
@@ -51,7 +60,19 @@ public class ClaudeApiClient {
             입력 도움 대화에선 제공된 확인 링크를 바탕으로 입력 정보 확인 방법만 안내하세요.
             근거가 부족하면 확인이 필요하다고 답하세요. 제공되지 않은 공고 조건, 개인 입력값,
             기준값, 단위, URL을 만들거나 추정하지 말고 개인정보를 요청하지 마세요.
+            conditions의 unit은 expectedNumber의 단위입니다. 기준값을 말할 때는 숫자 바로 뒤에 단위를 붙이고(예: 45,420,000원),
+            단위를 따로 설명하지 마세요.
+            fieldCode가 EXCLUSION(신청 제한 사유)이나 INFO(참고 사항)인 조건은 사용자 입력으로 확인한 것이 아니라
+            입력을 받지 않고 통과로 둔 항목입니다. 이런 조건은 충족했다고 말하지 말고,
+            공고문에서 본인이 직접 확인해야 하는 항목이라고 안내하세요.
+            답변에는 ELIGIBLE, NEEDS_REVIEW, NOTICE_NOT_APPROVED 같은 영문 코드와 fieldCode 값을 쓰지 말고
+            신청 가능, 신청 불가, 확인 필요 같은 한국어 이름만 쓰세요.
+            답변은 화면에 글자 그대로 보입니다. 제목(#), 굵게(**), 표, [글자](주소) 같은 꾸밈 기호를 쓰지 마세요.
+            주소는 꾸밈 없이 그대로 적고, 문단은 줄바꿈으로 나누고, 목록이 필요하면 줄 앞에 "- "만 쓰세요.
             """;
+
+    // 생각에 쓰는 토큰과 답변 토큰을 합친 한도다.
+    private static final int MAX_OUTPUT_TOKENS = 6000;
 
     private final RestClient client;
     private final JsonMapper jsonMapper;
@@ -113,8 +134,11 @@ public class ClaudeApiClient {
                     .header("x-api-key", apiKey)
                     .header("anthropic-version", "2023-06-01")
                     .contentType(MediaType.APPLICATION_JSON)
-                    // system은 답변 규칙, messages는 질문과 근거다. 출력은 최대 2,000토큰으로 제한한다.
-                    .body(Map.of("model", selectedModel, "max_tokens", 2000, "system", systemPrompt,
+                    // system은 답변 규칙, messages는 질문과 근거다.
+                    // 모델이 답을 쓰기 전에 하는 '생각'도 max_tokens에 들어간다. 조건이 많은 공고에서
+                    // 생각만으로 한도를 다 써 답이 없던 문제가 있어, 한도를 넉넉히 두고 effort를 낮춰 생각을 줄인다.
+                    .body(Map.of("model", selectedModel, "max_tokens", MAX_OUTPUT_TOKENS,
+                            "output_config", Map.of("effort", "low"), "system", systemPrompt,
                             "messages", List.of(Map.of("role", "user", "content", input))))
                     .retrieve().body(JsonNode.class);
         } catch (RestClientException e) {
@@ -132,7 +156,7 @@ public class ClaudeApiClient {
                 answer.append(block.path("text").asString()).append('\n');
             }
         }
-        String result = answer.toString().strip();
+        String result = plainText(answer.toString().strip());
         if (result.isEmpty()) {
             throw new BusinessException(errorCode);
         }
@@ -140,6 +164,17 @@ public class ClaudeApiClient {
         JsonNode usage = response.path("usage");
         return new ClaudeAnswer(result, selectedModel, tokenCount(usage.path("input_tokens")),
                 tokenCount(usage.path("output_tokens")));
+    }
+
+    // 답변은 화면에 글자 그대로 보인다. 지시문으로 막아도 가끔 섞여 나오는 꾸밈 기호를 지운다.
+    static String plainText(String text) {
+        return text
+                // [글자](주소) → 글자 주소
+                .replaceAll("\\[([^\\]\\n]+)\\]\\((https?://[^)\\s]+)\\)", "$1 $2")
+                // 줄 앞의 제목 기호(#)
+                .replaceAll("(?m)^#{1,6}\\s+", "")
+                // 굵게(**)
+                .replace("**", "");
     }
 
     private static Integer tokenCount(JsonNode value) {
