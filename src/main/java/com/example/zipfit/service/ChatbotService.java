@@ -110,7 +110,11 @@ public class ChatbotService {
         // Claude가 응답한 뒤에만 질문·답변을 저장한다. 외부 응답을 기다리는 동안 대화 행을 잠그지 않는다.
         var answer = claude.answer(context);
         long sessionId = chatbotRepository.saveTurn(userId, session, noticeId, message, answer);
-        return new ChatbotResponse(sessionId, answer.text(), guideLinks);
+
+        // 범위 밖 질문이라 거절한 답에는 안내 링크를 붙이지 않는다. (질문에 '소득' 같은 단어가 있어도 링크는 맞지 않음)
+        List<GuideLink> shownLinks = ClaudeApiClient.OUT_OF_SCOPE_ANSWER.equals(answer.text()) ? List.of() :
+                guideLinks;
+        return new ChatbotResponse(sessionId, answer.text(), shownLinks);
     }
 
     private static List<GuideLink> findGuideLinks(String question, List<Message> history) {

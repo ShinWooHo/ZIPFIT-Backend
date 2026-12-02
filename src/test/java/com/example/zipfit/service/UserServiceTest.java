@@ -216,4 +216,13 @@ class UserServiceTest { // 내 계정 정보 조회 · 수정 · 비밀번호 �
         assertEquals(ErrorCode.INVALID_NOTIFICATION_INTEREST, failure.getErrorCode());
         verify(notificationInterestRepository, never()).save(any(NotificationInterest.class));
     }
+
+    @Test
+    void 공급_유형이_40자를_넘으면_관심_조건_오류를_반환하고_저장하지_않는다() {
+        BusinessException failure = assertThrows(BusinessException.class, () ->
+                userService.registerInterest(7L, new NotificationInterestRequestDto(null, "가".repeat(41))));
+
+        assertEquals(ErrorCode.INVALID_NOTIFICATION_INTEREST, failure.getErrorCode());
+        verify(notificationInterestRepository, never()).save(any());
+    }
 }

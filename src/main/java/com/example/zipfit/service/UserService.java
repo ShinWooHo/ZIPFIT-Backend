@@ -43,6 +43,9 @@ public class UserService {
     private final NotificationSettingRepository notificationSettingRepository;
     private final RefreshTokenService refreshTokenService;
 
+    // notification_interest.supply_type 칸의 길이
+    private static final int SUPPLY_TYPE_MAX_LENGTH = 40;
+
     /**
      * 회원가입 (POST /auth/signup, API 27)
      * 이메일 중복, 기혼인데 혼인일 없음 -> 예외
@@ -213,6 +216,10 @@ public class UserService {
         String supplyType = request.supplyType() == null || request.supplyType().isBlank()
                 ? null : request.supplyType().strip();
         if ((region == null) == (supplyType == null)) {
+            throw new BusinessException(ErrorCode.INVALID_NOTIFICATION_INTEREST);
+        }
+        // 공급 유형은 DB칸이 40자이다. 더 길면 저장할 때 오류(500)가 나므로 먼저 400으로 거절한다.
+        if (supplyType != null && supplyType.length() > SUPPLY_TYPE_MAX_LENGTH) {
             throw new BusinessException(ErrorCode.INVALID_NOTIFICATION_INTEREST);
         }
         if (region != null) {
