@@ -7,6 +7,7 @@ import com.example.zipfit.repository.NoticeFileRepository;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LhNoticeFileDownloadService {// lh 첨부 pdf를 서버 폴더에 받는 서비스
@@ -80,8 +82,7 @@ public class LhNoticeFileDownloadService {// lh 첨부 pdf를 서버 폴더에 �
                 file.markDownloaded(stored.toString(), deleteAfterOf(file.getNotice()));
             }
             catch (Exception e){ // 한 건이 실패해도 나머지는 계속 받음
-                System.out.println("==== PDF 받기 실패 file_id ="
-                        + file.getId() + ": " + e.getClass().getSimpleName() + " =====");
+                log.warn("PDF 받기 실패 file_id={}: {}", file.getId(), e.getClass().getSimpleName());
             }
         }
         return lastId;

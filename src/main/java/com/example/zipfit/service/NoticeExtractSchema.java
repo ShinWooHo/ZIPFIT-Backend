@@ -79,7 +79,7 @@ private static Map<String, Object> incomeRuleFields(){
     Map<String, Object> fields = new LinkedHashMap<>();
     fields.put("segment", nullable("string"));
     fields.put("rankNo", nullable("integer"));
-    fields.put("valueState", choice(List.of("VALUE", "NONE", "NEEDS_REVIEW")));
+    fields.put("valueState", choice(List.of("VALUE", "NONE", "NOT_STATED", "NEEDS_REVIEW")));
     fields.put("incomeBasis", required("string"));
     fields.put("baseYear", nullable("integer"));
     fields.put("basePercent", nullable("number"));

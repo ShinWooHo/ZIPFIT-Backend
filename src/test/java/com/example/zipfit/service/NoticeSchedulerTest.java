@@ -43,8 +43,8 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
         order.verify(collectService).closeExpired(NOW);
         order.verify(collectService).collect("20251128", "20261128", "06", "공고중"); // 게시일 기간은 최근 1년
         order.verify(collectService).collect("20251128", "20261128", "39", "정정공고중");
+        order.verify(collectJob).collectOpenTargetSupplies(10); // 공급정보가 먼저 있어야 상세에서 소재지를 채움
         order.verify(collectJob).collectOpenTargetDetails(10);
-        order.verify(collectJob).collectOpenTargetSupplies(10);
         order.verify(collectService).linkCorrections();
         order.verify(downloadService).downloadPendingTargets(0, 10);
         order.verify(extractJob).runPending(10);

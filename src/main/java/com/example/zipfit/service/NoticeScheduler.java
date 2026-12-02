@@ -54,8 +54,9 @@ public class NoticeScheduler {
                 step("목록 수집 " + type + " " + status, () -> collectService.collect(start, end, type, status));
             }
         }
-        step("상세 수집", () -> log.info("상세 수집 {}건", collectJob.collectOpenTargetDetails(limit)));
+        // 공급정보를 먼저 받아야 같은 회차의 상세 수집에서 단지 주소(소재지)를 채울 수 있음
         step("공급정보 수집", () -> log.info("공급정보 수집 {}건", collectJob.collectOpenTargetSupplies(limit)));
+        step("상세 수집", () -> log.info("상세 수집 {}건", collectJob.collectOpenTargetDetails(limit)));
         step("정정공고 연결", collectService::linkCorrections);
         step("PDF 받기", () -> downloadService.downloadPendingTargets(0, limit));
         step("조건 추출", () -> log.info("추출 {}건", extractJob.runPending(limit)));

@@ -5,11 +5,13 @@ import com.example.zipfit.domain.Notice;
 import com.example.zipfit.service.NoticeCollectService;
 import com.example.zipfit.repository.NoticeRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 /** 수집 작업 묶음. 서비스 바깥에서 불러야 @Transactional이 공고마다 따로 걸림 */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class NoticeCollectJob {
@@ -31,10 +33,10 @@ public class NoticeCollectJob {
             } catch (Exception e) {
                 fail++;
                 // 에러 메시지엔 요청 주소(키 포함)가 섞일 수 있어서 에러 종류 이름만 찍음
-                System.out.println("===== 상세 실패: 공고 " + n.getId() + ", " + e.getClass().getSimpleName() + " =====");
+                log.warn("상세 실패: 공고 {}, {}", n.getId(), e.getClass().getSimpleName());
             }
         }
-        System.out.println("===== 상세 전체: 성공 " + ok + ", 실패 " + fail + " / 총 " + notices.size() + " =====");
+        log.info("상세 전체: 성공 {}, 실패 {} / 총 {}", ok, fail, notices.size());
     }
 
     // DB의 모든 공고에 공급정보 수집을 돌림 (하나 실패해도 나머지는 계속)
@@ -49,23 +51,23 @@ public class NoticeCollectJob {
                 ok++;
             }catch (Exception e){
                 fail++;// 키 섞이면 골아파지니까 에러 종류만 찍기
-                System.out.println("===== 공급 실패 : 공고" + n.getId()
-                        + ", " + e.getClass().getSimpleName() + "=====");
+                log.warn("공급 실패: 공고 {}, {}", n.getId(), e.getClass().getSimpleName());
             }
         }
-        System.out.println("===== 공급 전체: 성공 " + ok + "실패 " + fail + "/ 총 " + notices.size() + " =====");
+        log.info("공급 전체: 성공 {}, 실패 {} / 총 {}", ok, fail, notices.size());
     }
 
-    // 접수마감이 아닌 대상 유형 공고 중 상세(첨부파일 목록)를 아직 못 받은 공고만, 새 공고부터 limit건
+    // 접수마감이 아닌 대상 유형 공고 중 상세에서 받을 것이 남은 공고만, 새 공고부터 limit건
+    // (첨부파일 목록이 없음, 접수 기간이 비어 있음, 공급정보 소재지를 아직 안 찾아봄)
     public int collectOpenTargetDetails(int limit) {
         int ok = 0;
-        for (Long id : noticeRepository.findOpenTargetIdsWithoutFiles(
+        for (Long id : noticeRepository.findOpenTargetIdsNeedingDetail(
                 NoticeExtractRunner.TARGET_AIS_TYPES, PageRequest.of(0, limit))) {
             try {
                 noticeCollectService.collectDetail(id);   // 공고 하나 = 트랜잭션 하나
                 ok++;
             } catch (Exception e) {   // 에러 메시지엔 요청 주소(키 포함)가 섞일 수 있어서 에러 종류 이름만 찍음
-                System.out.println("===== 상세 실패: 공고 " + id + ", " + e.getClass().getSimpleName() + " =====");
+                log.warn("상세 실패: 공고 {}, {}", id, e.getClass().getSimpleName());
             }
         }
         return ok;
@@ -80,7 +82,7 @@ public class NoticeCollectJob {
                 noticeCollectService.collectSupply(id);
                 ok++;
             } catch (Exception e) {
-                System.out.println("===== 공급 실패: 공고 " + id + ", " + e.getClass().getSimpleName() + " =====");
+                log.warn("공급 실패: 공고 {}, {}", id, e.getClass().getSimpleName());
             }
         }
         return ok;
