@@ -9,7 +9,7 @@ import org.springframework.http.HttpStatus;
  * 각 오류는 HTTP 상태 코드 + 화면에 보일 메시지
  * 이름(name())이 응답 JSON의 "code"로 나감. 예) "DUPLICATE_EMAIL"
  * 새 오류가 필요하면 담당 묶음(공통, 회원, 공고 등) 추가
- * 사용: throw new BunsinessException(ErrorCode.DUPLICATE_EMAIL);
+ * 사용: throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
  */
 @Getter
 @RequiredArgsConstructor
@@ -37,6 +37,9 @@ public enum ErrorCode {
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "잠시 후 다시 시도해 주세요."),
     DATA_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "데이터를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요."), // DB에 연결할 수 없을 때 사용해요.
     INVALID_REQUEST_BODY(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않습니다."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 방식입니다."),
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 요청 형식입니다."),
     COMMON_CODE_NOT_FOUND(HttpStatus.NOT_FOUND, "없는 공통 코드 종류입니다."),
 
     // 회원 (인증·회원가입 내 정보)
@@ -44,6 +47,7 @@ public enum ErrorCode {
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일 입니다."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원 정보를 찾을 수 없습니다."),
     CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 올바르지 않습니다."),
+    SAME_PASSWORD(HttpStatus.BAD_REQUEST, "새 비밀번호가 현재 비밀번호와 같습니다."),
 
     // 인증
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
