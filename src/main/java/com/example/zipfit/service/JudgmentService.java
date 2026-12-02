@@ -138,7 +138,7 @@ public class JudgmentService {
                 // 그 밖의 확인 필요 조건은 기준을 추정하지 않도록 기준값을 비워 둔다.
                 boolean hasConfirmedCriterion = result != NEEDS_REVIEW || missingAnswer;
                 conditions.add(new ConditionEvidence(rule.segment(), rule.fieldCode(), result, missingAnswer,
-                        question == null ? null : question.label(), question == null ? null : question.unit(),
+                        question == null ? null : question.label(), unitOf(rule, question),
                         hasConfirmedCriterion ? rule.amount() : null, hasConfirmedCriterion ? rule.text() : null));
             }
             return result;
@@ -181,17 +181,8 @@ public class JudgmentService {
             if (rule.amount() == null) {
                 return null;
             }
-            // 숫자에 DB의 단위와 비교 방향을 붙인다. 나이와 혼인 기간은 계산에 사용하는 단위다.
-            String unit = switch (code) {
-                case "AGE_MIN", "AGE_MAX" -> "세";
-                case "MARRIAGE_DURATION_MONTHS_MAX" -> "개월";
-                case "MONTHLY_INCOME_MAX", "TOTAL_ASSETS_SELF_MAX", "TOTAL_ASSETS_HOUSEHOLD_MAX",
-                        "CAR_VALUE_SELF_MAX", "CAR_VALUE_HOUSEHOLD_MAX" -> "원";
-                default -> rule.display() == null ? null : rule.display().unit();
-            };
-            if (unit == null && question != null) {
-                unit = question.unit();
-            }
+            // 숫자에 DB의 단위와 비교 방향을 붙인다.
+            String unit = unitOf(rule, question);
             BigDecimal value = rule.amount().stripTrailingZeros();
             String amount = value.toPlainString();
             if ("원".equals(unit)) {
@@ -230,6 +221,23 @@ public class JudgmentService {
                     .map(option -> option.label()).findFirst().orElse(text);
         }
         return text;
+    }
+
+    // 기준 숫자에 붙일 단위. 16번 조건 표시와 17·18번 설명 자료가 같은 단위를 쓰도록 한 곳에서 정한다.
+    // 나이와 혼인 기간은 계산에 사용하는 단위다.
+    private static String unitOf(Rule rule, ExtraQuestionResponse question) {
+        String unit = switch (rule.fieldCode()) {
+            case "AGE_MIN", "AGE_MAX" -> "세";
+            case "MARRIAGE_DURATION_MONTHS_MAX" -> "개월";
+            case "MONTHLY_INCOME_MAX", "TOTAL_ASSETS_SELF_MAX", "TOTAL_ASSETS_HOUSEHOLD_MAX",
+                 "CAR_VALUE_SELF_MAX", "CAR_VALUE_HOUSEHOLD_MAX" -> "원";
+            default -> rule.display() == null ? null : rule.display().unit();
+        };
+
+        if (unit == null && question != null) {
+            unit = question.unit();
+        }
+        return unit;
     }
 
     public record JudgmentEvidence(FinalJudgmentResponse judgment, List<ConditionEvidence> conditions) {}
