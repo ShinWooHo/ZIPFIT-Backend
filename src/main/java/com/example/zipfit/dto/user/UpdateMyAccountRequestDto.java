@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import com.example.zipfit.validation.MinDate;
 
 /**
  * 내 계정 정보 수정 요청 (PUT /users/me)
@@ -28,6 +29,7 @@ public record UpdateMyAccountRequestDto(
          * 혼인일. MARRIED일 때만 보냄. 형식 "2026-11-07"
          */
         @PastOrPresent(message = "혼인일은 미래 날짜일 수 없습니다.")
+        @MinDate(message = "혼인일을 다시 확인해 주세요.")
         LocalDate marriageDate
 ) {
 }

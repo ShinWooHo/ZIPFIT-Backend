@@ -166,6 +166,21 @@ class UserServiceTest { // 내 계정 정보 조회 · 수정 · 비밀번호 �
     }
 
     @Test
+    void 새_비밀번호가_현재와_같으면_SAME_PASSWORD이고_로그아웃하지_않는다() {
+        User saved = user("홍길동", MaritalStatus.SINGLE, null);
+
+        when(userRepository.findById(7L)).thenReturn(Optional.of(saved));
+        when(passwordEncoder.matches("현재비밀번호1", "옛 해시")).thenReturn(true);
+
+        BusinessException failure = assertThrows(BusinessException.class, () ->
+                userService.changePassword(7L, new ChangePasswordRequestDto("현재비밀번호1", "현재비밀번호1")));
+
+        assertEquals(ErrorCode.SAME_PASSWORD, failure.getErrorCode());
+        assertEquals("옛 해시", saved.getPasswordHash());
+        verify(refreshTokenService, never()).revokeAll(anyLong());
+    }
+
+    @Test
     void 관심_지역을_표준_지역명으로_저장한다() {
         when(notificationInterestRepository.findByUserId(7L)).thenReturn(List.of());
         when(notificationInterestRepository.save(any(NotificationInterest.class)))

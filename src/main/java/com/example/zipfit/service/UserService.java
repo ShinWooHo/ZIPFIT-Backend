@@ -92,7 +92,7 @@ public class UserService {
         // 저장 후 DB에서 붙은 회원 번호 리턴
         userRepository.save(user);
         // 알림 설정도 같이 저장 (이메일로 받음. 체크 안했으면 알림 꺼짐)
-        NotificationSetting notificationSetting = NotificationSetting.createForSignup(user.getId(), user.getEmail(), request.notificationAgreed());
+        NotificationSetting notificationSetting = NotificationSetting.createForSignup(user.getId(), user.getEmail(), Boolean.TRUE.equals(request.notificationAgreed()));
         // 알림 설정 저장
         notificationSettingRepository.save(notificationSetting);
         // 새로 만든 회원 번호 리턴
@@ -179,6 +179,11 @@ public class UserService {
 
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_MISMATCH);
+        }
+
+        // 지금 쓰는 비밀번호와 같으면 바꾼 게 아니므로 막음 (모든 기기 로그아웃도 하지 않음)
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.SAME_PASSWORD);
         }
 
         user.changePassword(passwordEncoder.encode(request.newPassword()));
