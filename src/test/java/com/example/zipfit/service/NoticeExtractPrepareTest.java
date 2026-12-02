@@ -322,6 +322,66 @@ class NoticeExtractPrepareTest { // 모델 답을 저장할 줄로 정리하는 
         assertEquals(required, rules.get(2));
     }
 
+    private static NoticeExtraction.IncomeRule notStatedIncome(String segment) {
+        return new NoticeExtraction.IncomeRule(segment, 1, "NOT_STATED", "", null, null, BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null, 0, "소득 기준 문구 없음", "청년 계층", 0);
+    }
+
+    private static NoticeExtraction.Rule status(String segment) {
+        return new NoticeExtraction.Rule("OTHER", segment, null, null, null, null, "VALUE", null, null,
+                "생계급여 수급자", "청년 계층", 2);
+    }
+
+    @Test
+    void 소득_문구가_없고_신분_자격_줄이_있는_계층은_소득_줄을_만들지_않는다() {
+        var extraction = new NoticeExtraction("2026-11-12",
+                List.of(segment("S1", "가. 수급자", "RECIPIENT"), segment("S2", "나. 청년 계층", "YOUTH")),
+                List.of(status("S1"), asset("S2")), List.of(notStatedIncome("S1"), income("S2")));
+
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
+
+        assertEquals(List.of(), prepared.problems()); // 소득 규칙은 받았으므로 '소득 규칙 없는 계층'으로 걸리지 않음
+        assertTrue(prepared.incomeRows().stream().noneMatch(row -> "가. 수급자".equals(row.rule().segment())));
+        assertEquals(8, prepared.incomeRows().size()); // 청년 계층 1인~8인만 남음
+    }
+
+    @Test
+    void 소득_문구가_없어도_신분_자격_줄이_없는_계층은_확인_필요_줄로_남긴다() {
+        var extraction = new NoticeExtraction("2026-11-12",
+                List.of(segment("S1", "가. 수급자", "RECIPIENT"), segment("S2", "나. 철거민", "OTHER")),
+                List.of(status("S1")), List.of(notStatedIncome("S1,S2")));
+
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
+
+        assertEquals(1, prepared.incomeRows().size());
+        assertEquals("나. 철거민", prepared.incomeRows().get(0).rule().segment());
+        assertEquals("NEEDS_REVIEW", prepared.incomeRows().get(0).rule().valueState());
+    }
+
+    @Test
+    void 신분_자격_줄의_순위가_다르면_소득_줄을_확인_필요로_남긴다() {
+        var otherRank = new NoticeExtraction.Rule("OTHER", "S1", 2, null, null, null, "VALUE", null, null,
+                "생계급여 수급자", "청년 계층", 2); // 소득 규칙은 1순위, 신분 자격 줄은 2순위
+        var extraction = new NoticeExtraction("2026-11-12", List.of(segment("S1", "가. 수급자", "RECIPIENT")),
+                List.of(otherRank), List.of(notStatedIncome("S1")));
+
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
+
+        assertEquals(1, prepared.incomeRows().size());
+        assertEquals("NEEDS_REVIEW", prepared.incomeRows().get(0).rule().valueState());
+    }
+
+    @Test
+    void 공통_조건의_소득_문구_없음은_확인_필요_줄로_남긴다() {
+        var extraction = new NoticeExtraction("2026-11-12", List.of(),
+                List.of(status(null)), List.of(notStatedIncome(null)));
+
+        var prepared = NoticeExtractService.prepare(extraction, SOURCE, IncomeTestTables.table());
+
+        assertEquals(1, prepared.incomeRows().size());
+        assertEquals("NEEDS_REVIEW", prepared.incomeRows().get(0).rule().valueState());
+    }
+
     @Test
     void 추가_질문으로_받는_조건_코드가_답_형식에_있다() {
         @SuppressWarnings("unchecked")

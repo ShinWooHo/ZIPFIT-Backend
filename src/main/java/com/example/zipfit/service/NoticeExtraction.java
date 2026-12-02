@@ -43,7 +43,7 @@ public record NoticeExtraction(String noticeDate, List<Segment> segments, List<R
     public record IncomeRule(
             String segment, // 대상 계층 (Rule과 같음)
             Integer rankNo, // 순위
-            String valueState, // VALUE, NONE, NEEDS_REVIEW
+            String valueState, // VALUE, NONE, NOT_STATED(그 계층에 소득 기준 문구가 없음), NEEDS_REVIEW
             String incomeBasis, // 기준 이름 (도시근로자 가구원수별 가구당 월평균소득 등)
             Integer baseYear, // 기준표 연도
             BigDecimal basePercent, // 가산 없는 가구(3인 이상, 자녀 0명)의 기준 %

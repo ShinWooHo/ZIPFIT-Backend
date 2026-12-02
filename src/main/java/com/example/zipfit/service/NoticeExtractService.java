@@ -169,6 +169,10 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                 .toList();
         List<IncomeRuleExpander.Row> incomeRows = new ArrayList<>();
         for (NoticeExtraction.IncomeRule incomeRule : incomeRules) {
+            incomeRule = dropNotStatedIncome(incomeRule, rules);
+            if (incomeRule == null) {
+                continue; // 소득 기준 문구가 없고 신분 자격 줄이 따로 있는 계층은 소득 줄을 만들지 않음
+            }
             IncomeRuleExpander.Result expanded = IncomeRuleExpander.expand(incomeRule, source, incomeTable);
             incomeRows.addAll(expanded.rows());
             problems.addAll(expanded.problems());
@@ -191,6 +195,47 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         problems.addAll(NoticeRuleChecker.checkLimitAmounts(rules, source));
         problems.addAll(NoticeRuleChecker.checkRegions(rules));
         return new Prepared(rules, incomeRows, notFound, problems);
+    }
+
+    // 소득 기준 문구가 없는 계층(NOT_STATED)의 소득 규칙을 정리함.
+    // 그 계층에 수급자·한부모 같은 신분 자격 줄(OTHER)이 있으면 소득 줄을 만들지 않음:
+    // 신분 자격 줄이 이미 '확인 필요'로 남고, 없는 소득 한도를 "월소득 상한 확인 필요"로 보여 주면 틀린 안내가 됨 (5642)
+    // 신분 자격 줄이 없는 계층(순위가 다른 줄만 있는 경우 포함)과 공통 조건은 전처럼 확인 필요 한 줄로 남김
+    // 돌려주는 값: 그대로 쓸 규칙, 남길 계층만 담은 규칙, 남길 계층이 없으면 null
+    static NoticeExtraction.IncomeRule dropNotStatedIncome(NoticeExtraction.IncomeRule incomeRule,
+                                                           List<NoticeExtraction.Rule> rules) {
+        if (!"NOT_STATED".equals(incomeRule.valueState())) {
+            return incomeRule;
+        }
+        Set<String> withStatusRule = new LinkedHashSet<>(); // 신분 자격 줄이 있는 계층
+        for (NoticeExtraction.Rule rule : rules) {
+            // 순위가 다른 신분 자격 줄은 이 소득 규칙의 순위를 대신 막아 주지 못함 (그 순위만 통과로 바뀔 수 있음)
+            boolean sameRank = rule.rankNo() == null || rule.rankNo().equals(incomeRule.rankNo());
+            if ("OTHER".equals(rule.fieldCode()) && "VALUE".equals(rule.valueState()) && sameRank) {
+                for (String segment : splitSegments(rule.segment())) {
+                    if (segment != null) {
+                        withStatusRule.add(segment);
+                    }
+                }
+            }
+        }
+        List<String> keep = new ArrayList<>();
+        for (String segment : splitSegments(incomeRule.segment())) {
+            if (segment == null) {
+                return incomeRule; // 공통 조건은 그대로 확인 필요로 남김
+            }
+            if (!withStatusRule.contains(segment)) {
+                keep.add(segment);
+            }
+        }
+        if (keep.isEmpty()) {
+            return null;
+        }
+        return new NoticeExtraction.IncomeRule(String.join(",", keep), incomeRule.rankNo(), incomeRule.valueState(),
+                incomeRule.incomeBasis(), incomeRule.baseYear(), incomeRule.basePercent(),
+                incomeRule.householdGain1(), incomeRule.householdGain2(), incomeRule.childGain1(),
+                incomeRule.childGain2(), incomeRule.dualIncomeBasePercent(), incomeRule.fixedHouseholdSize(),
+                incomeRule.note(), incomeRule.quote(), incomeRule.quotePage());
     }
 
     // 막내 자녀 나이 조건을 "이 날짜 이후 출생" 조건으로 바꿔 저장함. 회원에게 나이가 아니라 출생일을 받기 때문
