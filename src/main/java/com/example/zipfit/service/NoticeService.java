@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -32,7 +33,7 @@ public class NoticeService {
 
     // 공고 목록을 최신 게시일 순으로 페이지 단위로 조회한다.
     @Transactional(readOnly = true)
-    public NoticePageResponseDto getNoticeList(String supplyType, String region, int page, int size) {
+    public NoticePageResponseDto getNoticeList(String supplyType, String region, boolean includeClosed, int page, int size) {
         // 음수 페이지나 너무 큰 size가 들어와도 안전한 범위로 맞춘다.
         int safePage = Math.max(page - 1, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
@@ -41,7 +42,7 @@ public class NoticeService {
         Pageable pageable = PageRequest.of(safePage, safeSize);
 
         var result = noticeRepository
-                .findNoticeList(blankToNull(supplyType), blankToNull(region), pageable)
+                .findNoticeList(blankToNull(supplyType), blankToNull(region), includeClosed, LocalDate.now().atStartOfDay(), pageable)
                 .map(FindAllNoticeResponseDto::from);
         return NoticePageResponseDto.from(result);
     }
