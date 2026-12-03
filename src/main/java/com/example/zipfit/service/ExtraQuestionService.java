@@ -55,9 +55,10 @@ public class ExtraQuestionService {
         if (question == null || question.isBlank() || field.getInputType() == null) {
             throw invalidDefinition(field);
         }
+        // 확인 방법 · 사이트는 input_field에 적어 둔 값을 그대로 보낸다 (없으면 응답에서 빠짐)
         return new ExtraQuestionResponse(
                 field.getInputCode(), field.getLabel(), question, field.getInputType(),
-                readOptions(field), field.getUnit()
+                readOptions(field), field.getUnit(), field.getCheckMethod(), field.getCheckUrl()
         );
     }
 

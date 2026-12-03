@@ -42,5 +42,14 @@ public class InputField {
     private String choiceOptions;
 
     // 숫자 입력칸의 단위다. 날짜나 선택 항목에는 단위가 없을 수 있다.
+    @Column(name = "unit")
     private String unit;
+
+    // 값을 모를 때 어디서 확인하는지 (추가 질문의 '어디서 확인하나요' 안내에 씀)
+    @Column(name = "check_method")
+    private String checkMethod;
+
+    // 확인할 수 있는 사이트 주소
+    @Column(name = "check_url")
+    private String checkUrl;
 }
