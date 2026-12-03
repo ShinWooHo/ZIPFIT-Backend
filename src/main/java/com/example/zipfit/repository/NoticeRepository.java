@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.List;
 
@@ -82,10 +83,15 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
                   WHERE c.originalNoticeId IS NOT NULL)
               AND (:supplyType IS NULL OR n.supplyType = :supplyType)
               AND (:region IS NULL OR n.region = :region)
+              AND (:includeClosed = TRUE
+                   OR ((n.status IS NULL OR n.status <> '접수마감')
+                       AND (n.applyEndDate IS NULL OR n.applyEndDate >= :today)))
             ORDER BY COALESCE(n.postDate, n.firstSeenAt) DESC, n.id DESC
             """)
     Page<Notice> findNoticeList(@Param("supplyType") String supplyType,
                                 @Param("region") String region,
+                                @Param("includeClosed") boolean includeClosed,
+                                @Param("today") LocalDateTime today,
                                 Pageable pageable);
 
     // 지역별 공고 수 (#10). 세는 대상은 위 목록 조회와 같아야 해서 WHERE 조건을 똑같이 맞춤
