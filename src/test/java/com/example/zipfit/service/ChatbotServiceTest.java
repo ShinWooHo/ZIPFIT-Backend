@@ -119,6 +119,29 @@ class ChatbotServiceTest {
     }
 
     @Test
+    void returnLinksForNoticeExtraQuestion() {
+
+        String question = "막내 자녀 출생일이랑 청약통장 납입 횟수는 어디서 확인하나요?";
+        var expectedLinks = List.of(new GuideLink("전자가족관계등록시스템에서 가족관계증명서 확인하기",
+                "https://efamily.scourt.go.kr"),
+                new GuideLink("청약홈에서 청약통장 납입 횟수 확인하기",
+                        "https://www.applyhome.co.kr"));
+        var user = mock(User.class);
+        when(user.hasChatConsent()).thenReturn(true);
+        when(users.findById(7L)).thenReturn(Optional.of(user));
+        var answer = new ClaudeAnswer("가족관계증명서와 청약홈에서 확인할 수 있습니다.", "chat-model", 50, 10);
+
+        when(claude.answer(anyMap())).thenAnswer(invocation -> {
+            Map<?, ?> context = invocation.getArgument(0);
+            assertEquals(expectedLinks, context.get("guideLinks"));
+            return answer;
+        });
+
+        var result = service.sendMessage(7L, new ChatbotRequest(question, null, null, null, null));
+        assertEquals(expectedLinks, result.guideLinks());
+    }
+
+    @Test
     void usesThePreviousUserQuestionForRelevantFollowUpLinks() {
         String question = "그건 어디서 볼 수 있어?";
         var session = new Session(10L, null);
