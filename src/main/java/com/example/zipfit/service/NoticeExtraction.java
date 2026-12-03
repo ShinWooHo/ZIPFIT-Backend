@@ -1,5 +1,6 @@
 package com.example.zipfit.service;
 
+import com.example.zipfit.dto.notice.ShNoticeDetails;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -7,8 +8,13 @@ import java.util.List;
 public record NoticeExtraction(String noticeDate, List<Segment> segments, List<Rule> rules,
                                List<IncomeRule> incomeRules,
                                List<String> applyMethods, // 신청 방법: ONLINE, MOBILE, VISIT, MAIL 중 해당하는 것 전부
-                               String applyMethodQuote // 신청 방법 원문 근거. 공고문에 없으면 빈 글자
+                               String applyMethodQuote, // 신청 방법 원문 근거
+                               ShNoticeDetails shDetails
 ) {
+    public NoticeExtraction(String noticeDate, List<Segment> segments, List<Rule> rules,
+                            List<IncomeRule> incomeRules, List<String> applyMethods, String applyMethodQuote) {
+        this(noticeDate, segments, rules, incomeRules, applyMethods, applyMethodQuote, null);
+    }
 
     // 신청 방법 없이 만들 때 (신청 방법을 받기 전에 저장해 둔 답, 테스트)
     public NoticeExtraction(String noticeDate, List<Segment> segments, List<Rule> rules,

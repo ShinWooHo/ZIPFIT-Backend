@@ -2,6 +2,7 @@ package com.example.zipfit.service;
 
 import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.dto.notice.UpdateReviewRuleRequest;
+import com.example.zipfit.dto.notice.ShNoticeDetails;
 import com.example.zipfit.dto.notice.UpdateReviewRuleRequest.ValueState;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
@@ -12,6 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -35,6 +40,11 @@ public class NoticeRuleReviewService {
 
     @Transactional
     public void approveNotice(long noticeId, long adminId) {
+        approveNotice(noticeId, adminId, null);
+    }
+
+    @Transactional
+    public void approveNotice(long noticeId, long adminId, ShNoticeDetails reviewedDetails) {
         // 조건 수정과 승인이 같은 공고에서 동시에 진행되지 않도록 공고 행을 먼저 잠근다.
         if (!repository.lockNoticeForReview(noticeId)) {
             throw new BusinessException(ErrorCode.NOTICE_NOT_FOUND);
@@ -42,10 +52,66 @@ public class NoticeRuleReviewService {
         if (!repository.hasRules(noticeId)) {
             throw new BusinessException(ErrorCode.NOTICE_REVIEW_RULES_REQUIRED);
         }
+        if (reviewedDetails != null) {
+            saveShDetails(noticeId, reviewedDetails);
+        }
         repository.verifyReviewedRules(noticeId);
         repository.approveReviewedNotice(noticeId);
         repository.insertReviewLog(noticeId, null, adminId, NoticeExtractStatus.REVIEW_REQUIRED.name(),
                 NoticeExtractStatus.APPROVED.name(), "APPROVE");
+    }
+
+    private void saveShDetails(long noticeId, ShNoticeDetails details) {
+        if (!repository.isShNotice(noticeId) || details.schedules() == null || details.supplies() == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        LocalDateTime first = null;
+        LocalDateTime last = null;
+        for (var schedule : details.schedules()) {
+            if (schedule == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
+            LocalDateTime start = parseDate(schedule.start(), false);
+            LocalDateTime end = parseDate(schedule.end(), true);
+            if (start != null && end != null && start.isAfter(end)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+            if (start != null && (first == null || start.isBefore(first))) first = start;
+            if (end != null && (last == null || end.isAfter(last))) last = end;
+        }
+        if (first != null && last != null && first.isAfter(last)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        List<ShNoticeDetails.Supply> supplies = details.supplies().stream().map(supply -> {
+            if (supply == null || (supply.supplyCount() != null && supply.supplyCount() < 0)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+            var row = new ShNoticeDetails.Supply(clean(supply.complexName(), 100), clean(supply.location(), 200),
+                    clean(supply.houseType(), 200), supply.supplyCount(), null, 0);
+            if (row.complexName() == null && row.location() == null && row.houseType() == null) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+            return row;
+        }).distinct().toList();
+        repository.saveReviewedShDetails(noticeId, first, last, supplies);
+    }
+
+    private static LocalDateTime parseDate(String value, boolean end) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            String date = value.strip();
+            if (date.length() == 10) {
+                return LocalDate.parse(date).atTime(end ? 23 : 0, end ? 59 : 0, end ? 59 : 0);
+            }
+            return LocalDateTime.parse(date);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+    }
+
+    private static String clean(String value, int limit) {
+        if (value == null || value.isBlank()) return null;
+        String cleaned = value.strip();
+        if (cleaned.length() > limit) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return cleaned;
     }
 
     @Transactional

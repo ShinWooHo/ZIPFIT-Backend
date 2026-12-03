@@ -63,6 +63,15 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
                                          @Param("fileRoles") List<String> fileRoles,
                                          Pageable pageable);
 
+    @Query("""
+            select f from NoticeFile f join fetch f.notice n
+            where n.source = 'SH' and f.fileRole = 'PDF'
+              and f.fileUrl is not null and f.serverPath is not null
+              and n.extractStatus = com.example.zipfit.constant.NoticeExtractStatus.PENDING
+            order by f.id asc
+            """)
+    List<NoticeFile> findCollectedShPdfsToExtract(Pageable pageable);
+
     /**
      * 새 PDF에서 계산한 SHA-256 해시가 이미 저장돼 있는지 확인한다.
      * Spring Data JPA는 메서드 이름의 ShPdfSha256을 NoticeFile 필드로 해석해 조회 조건을 만든다.

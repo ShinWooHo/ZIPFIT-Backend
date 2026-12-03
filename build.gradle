@@ -31,6 +31,7 @@ dependencies {
 
     // PDF 글자 추출
     implementation 'org.apache.pdfbox:pdfbox:3.0.8'
+    implementation 'org.jsoup:jsoup:1.21.2'
 
     // 새 공고 알림 메일 보내기
     implementation 'org.springframework.boot:spring-boot-starter-mail'

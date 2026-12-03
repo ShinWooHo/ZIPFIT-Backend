@@ -85,14 +85,32 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
 
     // pdf 1건을 한 모델로 추출, 글자를 못 읽는 pdf면 null
     public ExtractResult extractOnce(String model, Path pdf) throws IOException{
+        return extractOnce(model, pdf, false);
+    }
+
+    public ExtractResult extractOnce(String model, Path pdf, boolean includeShDetails) throws IOException {
         List<NoticePdfTextExtractor.PageText> pages = textExtractor.extract(pdf);
         if(textExtractor.isUnreadable(pages)) {
             return null; // 이미지pdf는 보내지 않고 확인 필요로 넘김
         }
 
+        String prompt = NoticeExtractPrompt.PROMPT;
+        if (includeShDetails) {
+            prompt += """
+
+                    SH 상세정보도 추출한다. schedules에는 실제 청약 접수 기간만 넣는다.
+                    순위·공급대상·신청 방식별 일정이 다르면 각각 추출한다.
+                    start/end는 시간이 있으면 YYYY-MM-DDTHH:mm, 날짜만 있으면 YYYY-MM-DD, 값이 없으면 빈 문자열이다.
+                    발표·서류제출·계약 일정은 제외한다.
+                    supplies에는 단지와 주택형의 조합마다 한 행을 넣고 전체 합계 행은 제외한다.
+                    같은 단지·주택형의 총 공급 수가 명시되면 그 값을 쓰고, 모르면 -1로 둔다.
+                    단지명·주소·주택형은 PDF에 나오는 값만 쓰며 모르면 빈 문자열로 둔다.
+                    각 행의 quote에는 원문 표 행 또는 근거 문구, quotePage에는 실제 PDF 쪽 번호를 적는다.
+                    해당 정보가 없으면 빈 배열로 응답한다.
+                    """;
+        }
         NoticeExtractClient.ExtractAnswer answer = client.send(
-                model, pdf, NoticeExtractPrompt.PROMPT, NoticeExtractSchema.schema()
-        );
+                model, pdf, prompt, NoticeExtractSchema.schema(includeShDetails));
 
         NoticeExtraction extraction = jsonMapper.readValue(answer.text(), NoticeExtraction.class);
 
@@ -375,6 +393,10 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
     // 추출 결과를 실행 기록과 규칙 줄로 저장하고, 검증 통과 여부를 돌려줌
     @Transactional
     public SaveResult save(long noticeId, String model, String stage, ExtractResult result) {
+        var shDetails = result.extraction().shDetails();
+        if (shDetails != null && !repository.lockShNoticeForExtraction(noticeId)) {
+            return new SaveResult(true, List.of(), List.of(), null, null);
+        }
         repository.deleteRules(noticeId); // 같은 공고를 다시 돌려도 규칙이 쌓이지 않게
 
         String source = compact(result.pages().stream()
@@ -417,7 +439,11 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         }
 
         // SH 공고는 API로 대조할 데이터가 없어서, 검증을 통과해도 관리자가 확인한 뒤에 공개한다 (11-30 팀장 결정)
-        NoticeExtractStatus status = statusAfterSave(passed, repository.isShNotice(noticeId));
+        boolean shNotice = repository.isShNotice(noticeId);
+        if (shNotice && shDetails != null) {
+            repository.saveShDetailsDraft(noticeId, jsonMapper.writeValueAsString(shDetails));
+        }
+        NoticeExtractStatus status = statusAfterSave(passed, shNotice);
         String applyMethod = applyMethodText(result.extraction(), source);
         repository.updateNotice(noticeId,
                 toNoticeDate(result.extraction().noticeDate()),

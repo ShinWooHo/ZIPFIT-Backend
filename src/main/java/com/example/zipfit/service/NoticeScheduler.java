@@ -32,6 +32,7 @@ public class NoticeScheduler {
     private final NoticeCollectJob collectJob;
     private final LhNoticeFileDownloadService downloadService;
     private final NoticeExtractJob extractJob;
+    private final ShNoticeCollectService shCollectService;
 
     @Value("${zipfit.notice-schedule.limit:50}") // 한 번 돌 때 받고 추출할 최대 건수
     private int limit;
@@ -60,6 +61,8 @@ public class NoticeScheduler {
         step("정정공고 연결", collectService::linkCorrections);
         step("PDF 받기", () -> downloadService.downloadPendingTargets(0, limit));
         step("조건 추출", () -> log.info("추출 {}건", extractJob.runPending(limit)));
+        step("SH 모집 공고 수집", () -> log.info("SH 모집 공고 등록 {}건", shCollectService.collect(limit)));
+        step("SH 조건·상세정보 추출", () -> log.info("SH 공고 추출 {}건", extractJob.runPendingSh(limit)));
     }
 
     private void step(String name, Runnable work) {

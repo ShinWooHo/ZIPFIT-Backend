@@ -172,6 +172,7 @@ CREATE TABLE notice
     close_date         DATETIME NULL   COMMENT '공고 마감일',
     apply_start_date   DATETIME NULL   COMMENT '접수 시작일',
     apply_end_date     DATETIME NULL   COMMENT '접수 마감일',
+    sh_details_draft   LONGTEXT NULL   COMMENT 'SH 접수 일정·공급정보 추출 초안과 원문 근거',
     apply_method       VARCHAR(50) NULL   COMMENT '신청 방식',
     status             VARCHAR(20) NULL   COMMENT '공고 상태',
     is_correction      BOOLEAN NULL   COMMENT '정정공고 여부',
@@ -754,3 +755,6 @@ INSERT INTO rule_field (field_code, label, input_code) VALUES
     ('OTHER', '기타 조건', NULL)
 -- 기존 조건 코드와 충돌하면 같은 키를 대입해 저장된 이름과 입력 매핑을 보존한다.
 ON DUPLICATE KEY UPDATE field_code = VALUES(field_code);
+
+ALTER TABLE notice ADD COLUMN IF NOT EXISTS sh_details_draft LONGTEXT NULL
+    COMMENT 'SH 접수 일정·공급정보 추출 초안과 원문 근거';

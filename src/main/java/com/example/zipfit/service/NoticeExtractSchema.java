@@ -110,6 +110,10 @@ private static Map<String, Object> array(Map<String, Object> fields){
 
 // 클로드한테 보낼 형식 전체
 public static Map<String, Object> schema(){
+    return schema(false);
+}
+
+public static Map<String, Object> schema(boolean includeShDetails){
     Map<String, Object> top = new LinkedHashMap<>();
     top.put("noticeDate", nullable("string"));
     top.put("segments", array(segmentFields()));
@@ -118,6 +122,15 @@ public static Map<String, Object> schema(){
     // 신청 방법은 null 칸을 늘리지 않으려고 빈 목록·빈 글자로 받음
     top.put("applyMethods", Map.of("type", "array", "items", choice(APPLY_METHODS)));
     top.put("applyMethodQuote", required("string"));
+    if (includeShDetails) {
+        top.put("shDetails", object(Map.of(
+                "schedules", array(Map.of("start", required("string"), "end", required("string"),
+                        "quote", required("string"), "quotePage", required("integer"))),
+                "supplies", array(Map.of("complexName", required("string"), "location", required("string"),
+                        "houseType", required("string"), "supplyCount", required("integer"),
+                        "quote", required("string"), "quotePage", required("integer")))
+        )));
+    }
     return object(top);
 }
 }

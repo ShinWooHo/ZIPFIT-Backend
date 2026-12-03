@@ -32,16 +32,17 @@ public class NoticeExtractRunner { // haiku → 실패하면 sonnet → 그래�
     private String privateDirectory;
 
     public void run(long noticeId, Path pdf) {
-        if (tryOnce(noticeId, pdf, NoticeExtractClient.FIRST_MODEL, "FIRST")) return;
-        if (tryOnce(noticeId, pdf, NoticeExtractClient.RETRY_MODEL, "RETRY")) return;
+        boolean shNotice = repository.isShNotice(noticeId);
+        if (tryOnce(noticeId, pdf, NoticeExtractClient.FIRST_MODEL, "FIRST", shNotice)) return;
+        if (tryOnce(noticeId, pdf, NoticeExtractClient.RETRY_MODEL, "RETRY", shNotice)) return;
         repository.updateNotice(noticeId, null, null, NoticeExtractStatus.REVIEW_REQUIRED.name()); // 둘 다 실패
     }
 
     // 한 모델로 추출하고 저장까지, 검증까지 통과하면 true
-    private boolean tryOnce(long noticeId, Path pdf, String model, String stage) {
+    private boolean tryOnce(long noticeId, Path pdf, String model, String stage, boolean shNotice) {
         NoticeExtractService.ExtractResult result = null;
         try {
-            result = extractService.extractOnce(model, pdf);
+            result = shNotice ? extractService.extractOnce(model, pdf, true) : extractService.extractOnce(model, pdf);
             if (result == null) { // 이미지 pdf, API는 부르지 않음
                 keepRunLog(noticeId, stage, model, "SKIP 글자를 읽을 수 없는 PDF");
                 recordFailure(noticeId, model, stage, null, "PDF에서 읽을 수 있는 텍스트가 없습니다.");

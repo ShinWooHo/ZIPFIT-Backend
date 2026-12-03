@@ -29,6 +29,8 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     // LH 공고 식별번호로 찾기. 이미 수집한 공고인지 확인할 때 씀.
     Optional<Notice> findByPanId(String panId);
 
+    boolean existsBySourceAndDetailUrl(String source, String detailUrl);
+
     // 제목이 [정정공고] 로 시작하는 공고 모두 찾기
     List<Notice> findByTitleStartingWith(String prefix);
 
@@ -75,6 +77,8 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
             SELECT n FROM Notice n
             WHERE (n.uppAisTpCd IS NULL OR n.uppAisTpCd NOT IN ('01', '22'))
               AND (n.aisTpCd IS NULL OR n.aisTpCd NOT IN ('39', '40'))
+              AND (n.source IS NULL OR n.source <> 'SH'
+                   OR n.extractStatus = com.example.zipfit.constant.NoticeExtractStatus.APPROVED)
               AND n.id NOT IN (
                   SELECT c.originalNoticeId FROM Notice c
                   WHERE c.originalNoticeId IS NOT NULL)
@@ -97,6 +101,8 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
             FROM Notice n
             WHERE (n.uppAisTpCd IS NULL OR n.uppAisTpCd NOT IN ('01', '22'))
               AND (n.aisTpCd IS NULL OR n.aisTpCd NOT IN ('39', '40'))
+              AND (n.source IS NULL OR n.source <> 'SH'
+                   OR n.extractStatus = com.example.zipfit.constant.NoticeExtractStatus.APPROVED)
               AND n.id NOT IN (
                   SELECT c.originalNoticeId FROM Notice c
                   WHERE c.originalNoticeId IS NOT NULL)
