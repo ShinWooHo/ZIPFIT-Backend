@@ -14,7 +14,16 @@ import org.springframework.util.unit.DataSize;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -37,7 +46,9 @@ public class ShNoticeCollectService {
     private static final Pattern ATTACHMENTS =
             Pattern.compile("initParam\\.downList\\s*=\\s*(\\[.*?\\])\\s*;", Pattern.DOTALL);
     private static final List<String> EXCLUDED = List.of("당첨자", "발표", "결과", "계약", "변경", "안내");
-    private static final int TIMEOUT_MILLIS = 15_000;
+    private static final Duration TIMEOUT = Duration.ofSeconds(15);
+    // SH 목록은 Jsoup 기본 요청에 오류 페이지로 리다이렉트했다. HTTP 요청과 HTML 파싱을 분리한다.
+    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
 
     private final NoticeRepository noticeRepository;
     private final ShNoticeUploadService uploadService;
@@ -67,11 +78,12 @@ public class ShNoticeCollectService {
         if (list.selectFirst("form#mainform") == null) {
             throw new IOException("SH 공고 목록 양식을 찾을 수 없습니다.");
         }
-        for (Element link : list.select("form#mainform a[onclick*=getDetailView]")) {
+        // SH 목록의 테이블과 폼 구조를 파싱하면 상세 링크가 폼 밖에 위치할 수 있다.
+        for (Element link : list.select("a[onclick*=getDetailView]")) {
             Matcher call = DETAIL_CALL.matcher(link.attr("onclick"));
             link.select(".icoNew").remove();
             String title = link.text();
-            if (call.find() && isRecruitment(title) && collectNotice(call.group(1), title)) {
+            if (call.find() && isRecruitment(title) && collectNotice(call.group(1), title, postDate(link))) {
                 registered++;
                 if (registered == limit) return registered;
             }
@@ -83,12 +95,28 @@ public class ShNoticeCollectService {
         String compact = title.replaceAll("\\s+", "");
         return compact.contains("모집") && compact.contains("공고")
                 && EXCLUDED.stream().noneMatch(compact::contains)
-                && PLANNED_TYPES.stream().anyMatch(compact::contains)
+                && supplyTypeFromCompactTitle(compact) != null
                 && NON_TENANT_RECRUITMENT.stream().noneMatch(compact::contains)
                 && !compact.contains("분양");
     }
 
-    private boolean collectNotice(String seq, String title) {
+    static LocalDateTime postDate(Element link) {
+        Element row = link.closest("tr");
+        if (row == null) return null;
+        for (Element cell : row.children()) {
+            String date = cell.ownText();
+            if (date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+                try {
+                    return LocalDate.parse(date).atStartOfDay();
+                } catch (java.time.format.DateTimeParseException e) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean collectNotice(String seq, String title, LocalDateTime postDate) {
         String detailUrl = BOARD + "view.do" + RENT + "&seq=" + seq;
         try {
             if (noticeRepository.existsBySourceAndDetailUrl("SH", detailUrl)) {
@@ -102,13 +130,9 @@ public class ShNoticeCollectService {
             String downloadUrl = HOST + "/app/com/file/innoFD.do?brdId=" + pdf.boardId()
                     + "&seq=" + seq + "&fileTp=" + pdf.type() + "&fileSeq=" + pdf.fileSeq();
             int maxBytes = Math.toIntExact(maxPdfSize.toBytes());
-            byte[] bytes = Jsoup.connect(downloadUrl).referrer(detailUrl)
-                    .followRedirects(false).ignoreContentType(true)
-                    .timeout(TIMEOUT_MILLIS).maxBodySize(maxBytes + 1).execute().bodyAsBytes();
-            if (bytes.length > maxBytes) {
-                throw new IOException("SH 공고문 PDF가 등록 크기 제한을 초과했습니다.");
-            }
-            uploadService.registerCollectedPdf(bytes, pdf.filename(), title, detailUrl, downloadUrl);
+            byte[] bytes = fetch(HttpRequest.newBuilder(URI.create(downloadUrl))
+                    .header("Referer", detailUrl), maxBytes);
+            uploadService.registerCollectedPdf(bytes, pdf.filename(), title, detailUrl, downloadUrl, postDate);
             return true;
         } catch (BusinessException e) {
             if (e.getErrorCode() != ErrorCode.DUPLICATE_SH_NOTICE_PDF) {
@@ -120,9 +144,46 @@ public class ShNoticeCollectService {
         return false;
     }
 
+    static String supplyType(String title) {
+        return supplyTypeFromCompactTitle(title.replaceAll("\\s+", ""));
+    }
+
+    private static String supplyTypeFromCompactTitle(String compact) {
+        for (String type : PLANNED_TYPES) {
+            if (compact.contains(type)) {
+                if (compact.contains("신혼희망") && ("행복주택".equals(type) || "통합공공임대".equals(type))) {
+                    return type + "(신혼희망)";
+                }
+                return type;
+            }
+        }
+        return null;
+    }
+
     private Document fetchHtml(String url) throws IOException {
-        return Jsoup.connect(url).followRedirects(false)
-                .timeout(TIMEOUT_MILLIS).maxBodySize(2 * 1024 * 1024).get();
+        byte[] html = fetch(HttpRequest.newBuilder(URI.create(url)), 2 * 1024 * 1024);
+        return Jsoup.parse(new ByteArrayInputStream(html), null, url);
+    }
+
+    private byte[] fetch(HttpRequest.Builder request, int maxBytes) throws IOException {
+        HttpResponse<InputStream> response;
+        try {
+            response = httpClient.send(request.timeout(TIMEOUT).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("SH 요청이 중단되었습니다.", e);
+        }
+        try (InputStream body = response.body()) {
+            if (response.statusCode() != 200) {
+                throw new IOException("SH 요청에 실패했습니다. HTTP " + response.statusCode());
+            }
+            // 제한보다 한 바이트 더 읽어 초과 응답을 잘린 파일로 저장하지 않도록 한다.
+            byte[] bytes = body.readNBytes(maxBytes + 1);
+            if (bytes.length > maxBytes) {
+                throw new IOException("SH 응답이 다운로드 크기 제한을 초과했습니다.");
+            }
+            return bytes;
+        }
     }
 
     Attachment findPdf(Document detail, String seq) {

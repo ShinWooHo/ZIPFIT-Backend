@@ -50,6 +50,9 @@ public class NoticeScheduler {
         String start = now.minusYears(1).format(DATE); // LH 목록은 게시일 기간을 1년까지만 받음
 
         step("마감일 지난 공고 닫기", () -> log.info("접수마감으로 바꾼 공고 {}건", collectService.closeExpired(now)));
+        // 오래 걸리는 LH 수집·추출을 기다리지 않도록 SH를 먼저 처리한다.
+        step("SH 모집 공고 수집", () -> log.info("SH 모집 공고 등록 {}건", shCollectService.collect(limit)));
+        step("SH 조건·상세정보 추출", () -> log.info("SH 공고 추출 {}건", extractJob.runPendingSh(limit)));
         for (String type : UPPER_TYPES) {
             for (String status : OPEN_STATUSES) {
                 step("목록 수집 " + type + " " + status, () -> collectService.collect(start, end, type, status));
@@ -61,8 +64,6 @@ public class NoticeScheduler {
         step("정정공고 연결", collectService::linkCorrections);
         step("PDF 받기", () -> downloadService.downloadPendingTargets(0, limit));
         step("조건 추출", () -> log.info("추출 {}건", extractJob.runPending(limit)));
-        step("SH 모집 공고 수집", () -> log.info("SH 모집 공고 등록 {}건", shCollectService.collect(limit)));
-        step("SH 조건·상세정보 추출", () -> log.info("SH 공고 추출 {}건", extractJob.runPendingSh(limit)));
     }
 
     private void step(String name, Runnable work) {

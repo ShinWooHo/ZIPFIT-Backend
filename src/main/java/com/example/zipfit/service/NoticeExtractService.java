@@ -415,7 +415,20 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
             log.warn("규칙 검사 실패 noticeId={} model={} {}건: {}",
                     noticeId, model, prepared.problems().size(), prepared.problems());
         }
-        boolean passed = prepared.passed();
+        Set<String> registeredCodes = repository.findRuleFieldCodes();
+        Set<String> missingCodes = new LinkedHashSet<>();
+        for (NoticeExtraction.Rule rule : prepared.rules()) {
+            if (!registeredCodes.contains(rule.fieldCode())) missingCodes.add(rule.fieldCode());
+        }
+        for (IncomeRuleExpander.Row row : prepared.incomeRows()) {
+            if (!registeredCodes.contains(row.rule().fieldCode())) missingCodes.add(row.rule().fieldCode());
+        }
+        List<String> problems = new ArrayList<>(prepared.problems());
+        if (!missingCodes.isEmpty()) {
+            problems.add("rule_field에 등록되지 않은 조건 코드: " + missingCodes);
+            log.warn("등록되지 않은 추출 조건 코드 noticeId={} codes={}", noticeId, missingCodes);
+        }
+        boolean passed = prepared.passed() && missingCodes.isEmpty();
 
         // 저장에 성공한 추출 결과도 자동 검증에 실패하면 검수에 필요한 사유를 실행 기록에 남긴다.
         List<String> failureReasons = new ArrayList<>();
@@ -425,21 +438,25 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         if (!prepared.notFound().isEmpty()) {
             failureReasons.add("PDF 원문에서 확인되지 않은 인용구 " + prepared.notFound().size() + "건");
         }
-        failureReasons.addAll(prepared.problems());
+        failureReasons.addAll(problems);
         long runId = repository.insertRun(noticeId, model, stage, passed ? "PASS" : "FAIL",
                 result.inputTokens(), result.outputTokens(),
                 passed ? null : String.join("\n", failureReasons));
         for (NoticeExtraction.Rule rule : prepared.rules()) {
-            insertRows(noticeId, runId, rule, null, isQuoted(rule.quote(), source));
+            if (registeredCodes.contains(rule.fieldCode())) {
+                insertRows(noticeId, runId, rule, null, isQuoted(rule.quote(), source));
+            }
         }
         for (IncomeRuleExpander.Row row : prepared.incomeRows()) {
             // 계산 금액을 공고문에서 못 찾은 줄은 미검증으로 저장해 판정에서 확인 필요가 되게 함
-            insertRows(noticeId, runId, row.rule(), row.addonKind(),
-                    row.amountOk() && isQuoted(row.rule().quote(), source));
+            if (registeredCodes.contains(row.rule().fieldCode())) {
+                insertRows(noticeId, runId, row.rule(), row.addonKind(),
+                        row.amountOk() && isQuoted(row.rule().quote(), source));
+            }
         }
 
-        // SH 공고는 API로 대조할 데이터가 없어서, 검증을 통과해도 관리자가 확인한 뒤에 공개한다 (11-30 팀장 결정)
         boolean shNotice = repository.isShNotice(noticeId);
+        // SH 접수 일정과 공급 정보는 승인 시 반영할 검수용 초안으로 저장한다.
         if (shNotice && shDetails != null) {
             repository.saveShDetailsDraft(noticeId, jsonMapper.writeValueAsString(shDetails));
         }
@@ -450,7 +467,7 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
                 applyMethod,
                 status.name()); // 통과면 판정에 사용, 아니면 관리자 확인
 
-        return new SaveResult(passed, prepared.notFound(), prepared.problems(), incomeSummary(prepared.incomeRows()),
+        return new SaveResult(passed, prepared.notFound(), problems, incomeSummary(prepared.incomeRows()),
                 applyMethod);
     }
 

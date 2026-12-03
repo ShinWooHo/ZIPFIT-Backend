@@ -4,6 +4,7 @@ import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.Notice;
 import com.example.zipfit.dto.notice.RegionCountResponseDto;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
@@ -46,6 +47,21 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
             WHERE n.source = 'LH' AND n.status <> '접수마감' AND n.closeDate < :day
             """)
     List<Notice> findLhOpenClosedBefore(@Param("day") java.time.LocalDateTime day);
+
+    // 승인된 SH 공고는 검수한 청약 일정으로 접수 상태를 갱신한다.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Notice n
+            SET n.status = CASE
+                WHEN n.applyEndDate < :now THEN '접수마감'
+                WHEN n.applyStartDate <= :now THEN '접수중'
+                ELSE '공고중'
+            END
+            WHERE n.source = 'SH'
+              AND n.extractStatus = com.example.zipfit.constant.NoticeExtractStatus.APPROVED
+              AND n.applyEndDate IS NOT NULL
+            """)
+    int refreshShApplicationStatuses(@Param("now") java.time.LocalDateTime now);
 
     // 접수마감이 아닌 대상 유형 LH 공고 중 상세 API에서 받을 것이 남은 공고 번호 (새 공고부터)
     // (가) 첨부파일 목록을 아직 못 받음 (나) 접수 기간이 비어 있음 (다) 공급정보 소재지를 아직 안 찾아봄(NULL)

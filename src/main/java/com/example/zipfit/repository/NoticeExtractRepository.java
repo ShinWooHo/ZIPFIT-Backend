@@ -202,12 +202,22 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 """).param("id", noticeId).param("draft", draft).update();
     }
 
-    public void saveReviewedShDetails(long noticeId, LocalDateTime start, LocalDateTime end,
+    public void saveReviewedShDetails(long noticeId, LocalDateTime start, LocalDateTime end, String region,
                                       java.util.List<com.example.zipfit.dto.notice.ShNoticeDetails.Supply> supplies) {
         jdbcClient.sql("""
-                UPDATE notice SET apply_start_date = :start, apply_end_date = :end
+                UPDATE notice SET apply_start_date = :start, apply_end_date = :end,
+                    close_date = :end, region = COALESCE(:region, region),
+                    status = CASE
+                        WHEN :end IS NULL THEN status
+                        WHEN :end < :now THEN '접수마감'
+                        WHEN :start <= :now THEN '접수중'
+                        ELSE '공고중'
+                    END
                 WHERE notice_id = :id AND source = 'SH'
-                """).param("id", noticeId).param("start", start).param("end", end).update();
+                """).param("id", noticeId).param("start", start).param("end", end)
+                .param("now", LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")))
+                .param("region", region.isBlank() || region.length() > 50 ? null : region)
+                .update();
         jdbcClient.sql("DELETE FROM supply_unit WHERE notice_id = :id").param("id", noticeId).update();
         for (var supply : supplies) {
             jdbcClient.sql("""
@@ -254,6 +264,10 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
         return jdbcClient.sql("SELECT field_code FROM rule_field WHERE field_code = :fieldCode")
                 .param("fieldCode", fieldCode)
                 .query(String.class).optional();
+    }
+
+    public java.util.Set<String> findRuleFieldCodes() {
+        return jdbcClient.sql("SELECT field_code FROM rule_field").query(String.class).set();
     }
 
     public void updateReviewRule(long ruleId, String fieldCode, UpdateReviewRuleRequest request) {

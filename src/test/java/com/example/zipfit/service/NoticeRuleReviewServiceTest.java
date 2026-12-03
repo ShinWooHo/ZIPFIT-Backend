@@ -48,6 +48,7 @@ class NoticeRuleReviewServiceTest {
         var order = inOrder(repository);
         order.verify(repository).saveReviewedShDetails(176L,
                 LocalDateTime.of(2026, 12, 3, 9, 0), LocalDateTime.of(2026, 12, 6, 18, 0),
+                "서울",
                 List.of(new ShNoticeDetails.Supply("단지 A", "서울", "36형", 10, null, 0)));
         order.verify(repository).approveReviewedNotice(176L);
     }

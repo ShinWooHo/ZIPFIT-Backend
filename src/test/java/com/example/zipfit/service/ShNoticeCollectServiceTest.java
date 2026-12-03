@@ -9,6 +9,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ShNoticeCollectServiceTest {
 
     @Test
+    void 제목의_날짜와_별개로_목록_셀에서_게시일을_읽는다() {
+        var list = Jsoup.parse("""
+                <table><tr><td><a>2026-12-01 행복주택 입주자 모집공고</a></td>
+                <td>2026-12-03</td><td>925</td></tr></table>
+                """);
+        assertThat(ShNoticeCollectService.postDate(list.selectFirst("a")))
+                .isEqualTo(java.time.LocalDate.of(2026, 12, 3).atStartOfDay());
+    }
+
+    @Test
     void 주택임대_게시판에서_기획안의_임대_공급_유형만_고른다() {
         for (String type : new String[]{"행복주택", "신혼희망 행복주택", "통합공공임대", "신혼희망 통합공공임대",
                 "장기전세", "매입임대", "전세임대", "국민임대"}) {
@@ -20,6 +30,10 @@ class ShNoticeCollectServiceTest {
         assertThat(ShNoticeCollectService.isRecruitment("미리내집 입주자 모집공고")).isFalse();
         assertThat(ShNoticeCollectService.isRecruitment("장기전세주택(미리내집) 입주자 모집공고")).isTrue();
         assertThat(ShNoticeCollectService.isRecruitment("신혼·신생아 매입 임대 입주자 모집공고")).isTrue();
+        assertThat(ShNoticeCollectService.supplyType("신혼희망 행복주택 입주자 모집공고"))
+                .isEqualTo("행복주택(신혼희망)");
+        assertThat(ShNoticeCollectService.supplyType("장기전세주택(미리내집) 입주자 모집공고"))
+                .isEqualTo("장기전세");
         assertThat(ShNoticeCollectService.isRecruitment("상가 입주자 모집공고")).isFalse();
     }
 

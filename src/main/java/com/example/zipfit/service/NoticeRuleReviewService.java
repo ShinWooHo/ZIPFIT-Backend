@@ -1,6 +1,7 @@
 package com.example.zipfit.service;
 
 import com.example.zipfit.constant.NoticeExtractStatus;
+import com.example.zipfit.constant.RegionCatalog;
 import com.example.zipfit.dto.notice.UpdateReviewRuleRequest;
 import com.example.zipfit.dto.notice.ShNoticeDetails;
 import com.example.zipfit.dto.notice.UpdateReviewRuleRequest.ValueState;
@@ -19,6 +20,8 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -51,6 +54,12 @@ public class NoticeRuleReviewService {
         }
         if (!repository.hasRules(noticeId)) {
             throw new BusinessException(ErrorCode.NOTICE_REVIEW_RULES_REQUIRED);
+        }
+        // 검수 화면에서 수정한 내용을 우선 사용한다. 본문 없이 승인하면 SH 추출 초안을 반영한다.
+        if (reviewedDetails == null && repository.isShNotice(noticeId)) {
+            reviewedDetails = repository.findShDetailsDraft(noticeId)
+                    .map(draft -> jsonMapper.readValue(draft, ShNoticeDetails.class))
+                    .orElse(null);
         }
         if (reviewedDetails != null) {
             saveShDetails(noticeId, reviewedDetails);
@@ -91,7 +100,15 @@ public class NoticeRuleReviewService {
             }
             return row;
         }).distinct().toList();
-        repository.saveReviewedShDetails(noticeId, first, last, supplies);
+        String region = supplies.stream()
+                .map(ShNoticeDetails.Supply::location)
+                .filter(Objects::nonNull)
+                .map(location -> location.split("\\s+", 2)[0])
+                .map(RegionCatalog::canonicalName)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.joining(", "));
+        repository.saveReviewedShDetails(noticeId, first, last, region, supplies);
     }
 
     private static LocalDateTime parseDate(String value, boolean end) {

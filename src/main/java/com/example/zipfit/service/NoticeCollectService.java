@@ -167,6 +167,7 @@ public class NoticeCollectService {
         for (Notice notice : expired) {
             notice.updateFromList(notice.getTitle(), notice.getCloseDate(), CLOSED_STATUS);
         }
+        noticeRepository.refreshShApplicationStatuses(now);
         return expired.size();
     }
 

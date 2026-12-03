@@ -32,6 +32,7 @@ import java.nio.file.StandardCopyOption; // 이미 생성한 임시 파일에 �
 import java.security.DigestInputStream; // 파일을 저장하는 동안 SHA-256 해시도 계산
 import java.security.MessageDigest; // 이름이 달라도 동일한 PDF 내용을 식별
 import java.security.NoSuchAlgorithmException; // Java에서 해시 알고리즘을 생성하지 못한 경우
+import java.time.LocalDateTime;
 import java.util.Arrays; // 업로드 파일의 헤더 바이트를 비교
 import java.util.HexFormat; // 해시 바이트를 DB에 저장할 64자리 문자열로 변환
 
@@ -56,18 +57,20 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
             throw new BusinessException(ErrorCode.NOTICE_PDF_REQUIRED); // 화면에 PDF를 선택해 달라는 오류를 보냄
         }
         try (InputStream input = file.getInputStream()) {
-            return register(input, file.getOriginalFilename(), title, detailUrl, null);
+            return register(input, file.getOriginalFilename(), title, detailUrl, null, null);
         } catch (IOException e) {
             throw new UncheckedIOException("SH 공고문 PDF 저장에 실패했습니다.", e);
         }
     }
 
     @Transactional
-    public Long registerCollectedPdf(byte[] pdf, String filename, String title, String detailUrl, String downloadUrl) {
-        return register(new ByteArrayInputStream(pdf), filename, title, detailUrl, downloadUrl);
+    public Long registerCollectedPdf(byte[] pdf, String filename, String title, String detailUrl,
+                                     String downloadUrl, LocalDateTime postDate) {
+        return register(new ByteArrayInputStream(pdf), filename, title, detailUrl, downloadUrl, postDate);
     }
 
-    private Long register(InputStream pdf, String originalFilename, String title, String detailUrl, String downloadUrl) {
+    private Long register(InputStream pdf, String originalFilename, String title, String detailUrl,
+                          String downloadUrl, LocalDateTime postDate) {
         if (title == null || title.isBlank() || title.strip().length() > 300) { // 제목을 입력했으며 DB 컬럼 길이 안인지 확인
             throw new BusinessException(ErrorCode.INVALID_NOTICE_TITLE); // 제목 오류를 HTTP 400으로 반환
         }
@@ -94,6 +97,8 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
         Notice notice = noticeRepository.save(Notice.builder() // 공고를 DB에 저장해 공고 번호를 발급받음
                 .source("SH") // 출처 기관을 SH로 기록
                 .title(title.strip()) // 공고 제목을 저장
+                .supplyType(ShNoticeCollectService.supplyType(title)) // 제목에 명시된 공급 유형을 저장
+                .postDate(postDate)
                 .detailUrl(validatedDetailUrl) // 검사를 통과한 SH 게시글 주소를 저장
                 .build()); // 빌더가 공고 객체를 완성
 
