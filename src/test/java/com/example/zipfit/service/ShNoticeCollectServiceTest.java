@@ -11,12 +11,15 @@ class ShNoticeCollectServiceTest {
     @Test
     void 주택임대_게시판에서_기획안의_임대_공급_유형만_고른다() {
         for (String type : new String[]{"행복주택", "신혼희망 행복주택", "통합공공임대", "신혼희망 통합공공임대",
-                "장기전세", "매입임대", "전세임대", "국민임대", "미리내집", "신혼·신생아 매입 임대"}) {
+                "장기전세", "매입임대", "전세임대", "국민임대"}) {
             assertThat(ShNoticeCollectService.isRecruitment(type + " 입주자 모집공고")).isTrue();
         }
         assertThat(ShNoticeCollectService.isRecruitment("매입임대 운영기관 모집공고")).isFalse();
         assertThat(ShNoticeCollectService.isRecruitment("국민임대 분양전환 모집공고")).isFalse();
         assertThat(ShNoticeCollectService.isRecruitment("영구임대 입주자 모집공고")).isFalse();
+        assertThat(ShNoticeCollectService.isRecruitment("미리내집 입주자 모집공고")).isFalse();
+        assertThat(ShNoticeCollectService.isRecruitment("장기전세주택(미리내집) 입주자 모집공고")).isTrue();
+        assertThat(ShNoticeCollectService.isRecruitment("신혼·신생아 매입 임대 입주자 모집공고")).isTrue();
         assertThat(ShNoticeCollectService.isRecruitment("상가 입주자 모집공고")).isFalse();
     }
 

@@ -28,8 +28,9 @@ public class ShNoticeCollectService {
     private static final String HOST = "https://www.i-sh.co.kr";
     private static final String BOARD = HOST + "/app/lay2/program/S48T1581C563/www/brd/m_247/";
     private static final String RENT = "?multi_itm_seq=2";
+    // 행복주택과 통합공공임대는 신혼희망 세부 유형도 같은 이름을 포함한다.
     private static final List<String> PLANNED_TYPES = List.of("행복주택", "통합공공임대", "장기전세",
-            "미리내집", "매입임대", "전세임대", "국민임대");
+            "매입임대", "전세임대", "국민임대");
     private static final List<String> NON_TENANT_RECRUITMENT = List.of("주택매입공고", "매입공고", "매입사업자",
             "협약사업자", "운영기관모집", "사업자모집");
     private static final Pattern DETAIL_CALL = Pattern.compile("getDetailView\\('([0-9]+)'\\)");
