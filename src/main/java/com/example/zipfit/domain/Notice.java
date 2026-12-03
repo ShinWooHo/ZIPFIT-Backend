@@ -84,6 +84,11 @@ public class Notice {
     @Column(name = "apply_end_date")
     private LocalDateTime applyEndDate;
 
+    // 인터넷 접수 마감 일시 (공고문에서 읽음). API는 날짜만 줘서 시각은 여기 따로 둔다.
+    // null이면 시각을 모르는 것이라 접수 마감일 그날 끝까지로 본다. 저장은 NoticeRepository.updateApplyDeadline이 한다
+    @Column(name = "apply_deadline")
+    private LocalDateTime applyDeadline;
+
     // 신청 방식
     @Column(name = "apply_method", length = 50)
     private String applyMethod;
@@ -165,6 +170,9 @@ public class Notice {
 
     // 상세 API에서 받은 접수 시작·마감일 채우기
     public void updateFromDetail(LocalDateTime applyStartDate, LocalDateTime applyEndDate) {
+        if (!java.util.Objects.equals(this.applyEndDate, applyEndDate)) {
+            this.applyDeadline = null; // 마감 날짜가 바뀌면 전에 읽은 마감 시각은 버린다 (새 날짜로 다시 읽음)
+        }
         this.applyStartDate = applyStartDate;
         this.applyEndDate = applyEndDate;
     }

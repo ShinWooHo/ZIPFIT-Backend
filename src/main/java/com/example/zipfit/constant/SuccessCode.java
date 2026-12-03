@@ -32,6 +32,11 @@ public enum SuccessCode {
     NOTICE_DETAIL_FETCHED(HttpStatus.OK, "공고 상세를 조회했습니다."),
     NOTICE_RULES_FETCHED(HttpStatus.OK, "공고 자격 조건을 조회했습니다."),
     NOTICE_REGION_COUNTS_FETCHED(HttpStatus.OK, "지역별 공고 수를 조회했습니다."),
+    NOTICE_RANKS_FETCHED(HttpStatus.OK, "공고 선정 순위를 조회했습니다."),
+    NOTICE_RANKS_EXTRACTED(HttpStatus.OK, "공고 선정 순위를 추출했습니다."),
+    NOTICE_DEADLINES_READ(HttpStatus.OK, "공고문에서 접수 마감 시각을 읽었습니다."),
+    NOTICE_APPLY_STATUS_FETCHED(HttpStatus.OK, "공고 신청현황을 조회했습니다."),
+    NOTICE_APPLY_STATUS_COLLECTED(HttpStatus.OK, "LH 신청현황을 수집했습니다."),
     REGIONS_FETCHED(HttpStatus.OK, "지역 목록을 조회했습니다."),
 
     // 회원

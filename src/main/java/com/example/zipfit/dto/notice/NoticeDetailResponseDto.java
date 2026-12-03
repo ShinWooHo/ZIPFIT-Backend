@@ -18,7 +18,8 @@ public record NoticeDetailResponseDto(
         LocalDateTime postDate,               // 게시일
         LocalDateTime closeDate,              // 공고 마감일
         LocalDateTime applyStartDate,         // 접수 시작일
-        LocalDateTime applyEndDate,           // 접수 마감일
+        LocalDateTime applyEndDate,           // 접수 마감일 (날짜만. 시각은 00:00)
+        LocalDateTime applyDeadline,          // 인터넷 접수 마감 일시(공고문에서 읽음). 못 읽었으면 null → 접수 마감일 그날 끝까지
         String applyMethod,                   // 신청 방식
         String detailUrl,                     // LH 공고 페이지 주소 (신청하러 가는 곳)
         Boolean isCorrection,                 // 이 공고가 정정공고인지
@@ -41,6 +42,7 @@ public record NoticeDetailResponseDto(
                 notice.getCloseDate(),
                 notice.getApplyStartDate(),
                 notice.getApplyEndDate(),
+                notice.getApplyDeadline(),
                 notice.getApplyMethod(),
                 notice.getDetailUrl(),
                 Boolean.TRUE.equals(notice.getIsCorrection()), // null이면 false

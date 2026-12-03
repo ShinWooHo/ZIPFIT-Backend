@@ -86,3 +86,44 @@ Authorization: Bearer {{token}}
 ### page가 문자
 GET http://localhost:8080/notices?page=abc
 Authorization: Bearer {{token}}
+
+### 공고 선정 순위: 순위 기준만 (본문 없이)
+POST http://localhost:8080/notices/5574/ranks
+Authorization: Bearer {{token}}
+
+### 공고 선정 순위: 다른 순위가 먼저 적용되는 공고(입주자격완화 순위 → 일반공급 순위)
+### selection은 RANKED이고 selectionText·selectionQuote에 그 안내가 옴. 내 순위는 일반공급 순위만 계산함
+POST http://localhost:8080/notices/5578/ranks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "residence": "인천광역시 부평구"
+}
+
+### 공고 선정 순위: 거주지·청약 납입 횟수로 단지·주택형별 내 순위까지
+POST http://localhost:8080/notices/5574/ranks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "residence": "경기도 이천시 갈산동",
+  "subscriptionCount": 10
+}
+
+### (관리자) 조건 추출이 끝난 공고의 선정 순위 추출. 공고 1건마다 Claude 호출 비용이 듦
+POST http://localhost:8080/admin/notices/ranks/extract?limit=2
+Authorization: Bearer {{token}}
+
+### (관리자) 받아 둔 공고문에서 인터넷 접수 마감 시각을 읽어 notice.apply_deadline에 저장 (Claude 호출 없음, 여러 번 돌려도 됨)
+### 응답 data: { checked: 확인한 공고 수, found: 시각을 찾은 공고 수 }. 공고 상세(GET /notices/{id})의 applyDeadline으로 나감
+POST http://localhost:8080/admin/notices/deadlines/read
+Authorization: Bearer {{token}}
+
+### 공고 신청현황 조회 (LH 공지사항에 올라온 신청·접수현황 숫자. 글이 없는 공고는 posts가 빈 목록)
+GET http://localhost:8080/notices/5606/apply-status
+Authorization: Bearer {{token}}
+
+### (관리자) LH 공지사항에서 최근 14일 신청현황 글을 10건까지 받아 공고에 붙이기 (글 1건마다 LH 요청 2번 + Claude 호출)
+POST http://localhost:8080/admin/notices/apply-status/collect?days=14&limit=10
+Authorization: Bearer {{token}}
