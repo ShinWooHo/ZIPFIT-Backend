@@ -4,12 +4,14 @@ import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.domain.Notice;
 import com.example.zipfit.dto.notice.RegionCountResponseDto;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 import java.util.List;
@@ -87,12 +89,15 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
                                 Pageable pageable);
 
     // 지역별 공고 수 (#10). 세는 대상은 위 목록 조회와 같아야 해서 WHERE 조건을 똑같이 맞춤
+    // 접수 중 수(openCount)도 목록이 기본으로 보여 주는 공고와 같게 센다: 접수마감이 아니고, 접수 마감일이 today(오늘 0시)보다 앞이 아닌 공고
     // SELECT new ...(): 묶은 결과 한 줄을 엔티티가 아니라 응답 record로 바로 만든다
     // 지역이 비어 있는 공고(SH 등록 공고)는 어느 지역에도 넣을 수 없어 뺀다
     @Query("""
             SELECT new com.example.zipfit.dto.notice.RegionCountResponseDto(
                 n.region,
-                SUM(CASE WHEN n.status = '접수마감' THEN 0L ELSE 1L END),
+                SUM(CASE WHEN (n.status IS NULL OR n.status <> '접수마감')
+                              AND (n.applyEndDate IS NULL OR n.applyEndDate >= :today)
+                         THEN 1L ELSE 0L END),
                 COUNT(n))
             FROM Notice n
             WHERE (n.uppAisTpCd IS NULL OR n.uppAisTpCd NOT IN ('01', '22'))
@@ -105,5 +110,15 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
             GROUP BY n.region
             ORDER BY COUNT(n) DESC, n.region ASC
             """)
-    List<RegionCountResponseDto> countByRegion(@Param("supplyType") String supplyType);
+    List<RegionCountResponseDto> countByRegion(@Param("supplyType") String supplyType,
+                                               @Param("today") java.time.LocalDateTime today);
+
+    // 인터넷 접수 마감 일시 칸만 바꾼다. 공고를 통째로 다시 저장하면 그사이 다른 작업이 바꾼 상태·추출 상태를 되돌릴 수 있다.
+    // 읽는 사이 접수 마감일이 바뀐 공고는 건드리지 않는다 (다음에 돌 때 새 날짜로 다시 읽음)
+    @Modifying
+    @Transactional
+    @Query("UPDATE Notice n SET n.applyDeadline = :deadline WHERE n.id = :id AND n.applyEndDate = :endDate")
+    int updateApplyDeadline(@Param("id") Long id,
+                            @Param("endDate") java.time.LocalDateTime endDate,
+                            @Param("deadline") java.time.LocalDateTime deadline);
 }

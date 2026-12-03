@@ -61,10 +61,11 @@ class NoticeServiceTest { // #9 자격 조건, #10 지역별 공고 수 조회
     @Test
     void 지역별_공고_수에서_빈_유형은_필터를_끈다() {
         var counts = List.of(new RegionCountResponseDto("경기도", 31L, 1544L));
-        when(notices.countByRegion(null)).thenReturn(counts);
+        var today = java.time.LocalDate.now().atStartOfDay(); // 접수 중 수는 목록과 같이 오늘 0시 기준으로 센다
+        when(notices.countByRegion(null, today)).thenReturn(counts);
 
         assertEquals(counts, service.getRegionCounts("  "));
-        verify(notices).countByRegion(null);
+        verify(notices).countByRegion(null, today);
     }
 
     private Notice noticeWithId(long id) {

@@ -80,7 +80,7 @@ docker compose up -d
 docker compose logs db --tail 30   # 끝에 'ready for connections'가 보이면 정상
 ```
 
-- DB를 **처음 만들 때** `db/init/ZIPFIT - Schema.sql`이 자동으로 실행되어 표 18개와 기본 데이터(입력 항목, 조건 코드, 소득 기준표)가 들어갑니다.
+- DB를 **처음 만들 때** `db/init/ZIPFIT - Schema.sql`이 자동으로 실행되어 표 21개와 기본 데이터(입력 항목, 조건 코드, 소득 기준표)가 들어갑니다.
 - `docker compose down -v`는 DB 데이터를 **전부 지웁니다.** 꼭 필요할 때만 쓰세요.
 
 ### 2) 이미 만든 DB 갱신하기
@@ -165,7 +165,7 @@ src/main/java/com/example/zipfit
 ├── error        # 공통 오류 응답
 └── util         # 공통 응답, 개인정보 암호화 등
 
-db/init/ZIPFIT - Schema.sql   # 표 18개 + 기본 데이터 + 기존 DB 갱신 구간
+db/init/ZIPFIT - Schema.sql   # 표 21개 + 기본 데이터 + 기존 DB 갱신 구간
 http/notice.http              # 공고 API 호출 예시
 docs/images/erd.png           # ERD 그림
 ```

@@ -102,9 +102,10 @@ public class NoticeService {
     }
 
     // 지역별 공고 수를 조회한다. 공급 유형은 값이 있을 때만 거른다.
+    // 접수 중 수는 목록과 같은 기준(오늘 0시)으로 세어, 접수 마감일이 지난 공고는 상태가 아직 안 바뀌었어도 빼고 센다
     @Transactional(readOnly = true)
     public List<RegionCountResponseDto> getRegionCounts(String supplyType) {
-        return noticeRepository.countByRegion(blankToNull(supplyType));
+        return noticeRepository.countByRegion(blankToNull(supplyType), java.time.LocalDate.now().atStartOfDay());
     }
 
     // 빈 문자열("")이 오면 필터를 끄도록 null로 바꾼다.
