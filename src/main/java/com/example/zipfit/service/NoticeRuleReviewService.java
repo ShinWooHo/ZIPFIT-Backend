@@ -104,7 +104,7 @@ public class NoticeRuleReviewService {
                 .map(ShNoticeDetails.Supply::location)
                 .filter(Objects::nonNull)
                 .map(location -> location.split("\\s+", 2)[0])
-                .map(RegionCatalog::canonicalName)
+                .map(RegionCatalog::officialName)
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.joining(", "));
