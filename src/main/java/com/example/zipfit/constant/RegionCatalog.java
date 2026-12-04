@@ -5,6 +5,7 @@ import com.example.zipfit.dto.region.RegionOptionsResponseDto.Group;
 import com.example.zipfit.dto.region.RegionOptionsResponseDto.Option;
 import java.util.List;
 
+
 public final class RegionCatalog {
 
     private static final List<Area> METROPOLITAN_CITIES = List.of(
@@ -24,12 +25,12 @@ public final class RegionCatalog {
                     "동두천시", "부천시", "성남시", "수원시", "시흥시", "안산시", "안성시", "안양시",
                     "양주시", "여주시", "오산시", "용인시", "의왕시", "의정부시", "이천시", "파주시",
                     "평택시", "포천시", "하남시", "화성시")),
-            new Area("강원", List.of("강원", "강원도", "강원특별자치도"), List.of(
+            new Area("강원", List.of("강원", "강원특별자치도", "강원도"), List.of(
                     "강릉시", "동해시", "삼척시", "속초시", "원주시", "춘천시", "태백시")),
             new Area("충북", List.of("충북", "충청북도"), List.of("제천시", "청주시", "충주시")),
             new Area("충남", List.of("충남", "충청남도"), List.of(
                     "계룡시", "공주시", "논산시", "당진시", "보령시", "서산시", "아산시", "천안시")),
-            new Area("전북", List.of("전북", "전라북도", "전북특별자치도"), List.of(
+            new Area("전북", List.of("전북", "전북특별자치도", "전라북도"), List.of(
                     "군산시", "김제시", "남원시", "익산시", "전주시", "정읍시")),
             new Area("전남", List.of("전남", "전라남도"), List.of(
                     "광양시", "나주시", "목포시", "순천시", "여수시")),
@@ -37,7 +38,7 @@ public final class RegionCatalog {
                     "경산시", "경주시", "구미시", "김천시", "문경시", "상주시", "안동시", "영주시", "영천시", "포항시")),
             new Area("경남", List.of("경남", "경상남도"), List.of(
                     "거제시", "김해시", "밀양시", "사천시", "양산시", "진주시", "창원시", "통영시")),
-            new Area("제주", List.of("제주", "제주도", "제주특별자치도"), List.of("서귀포시", "제주시"))
+            new Area("제주", List.of("제주", "제주특별자치도", "제주도"), List.of("서귀포시", "제주시"))
     );
 
     private RegionCatalog() {}
@@ -90,6 +91,15 @@ public final class RegionCatalog {
             }
         }
         return null;
+    }
+
+    // 주소 첫 단어(서울, 서울특별시 등)를 공고 지역 칸에 저장할 정식 이름으로 바꾼다. aliases의 두번째가 정식 이름(LH와 같은 이름)
+    public static String officialName(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        Area area = findArea(normalize(value));
+        return area == null ? null : area.aliases().get(1);
     }
 
     private static boolean matchesArea(Area area, String... actualValues) {
