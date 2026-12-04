@@ -18,7 +18,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile; // 컨트롤러에서 받은 업로드 파일
 
 import java.io.BufferedInputStream; // 헤더를 읽은 뒤 파일 시작 위치로 돌아갈 수 있는 스트림
+import java.io.ByteArrayInputStream;
 import java.io.IOException; // 파일을 읽거나 쓰는 중 발생한 오류
+import java.io.InputStream;
 import java.io.UncheckedIOException; // 파일 오류를 트랜잭션이 롤백하는 예외로 전달
 import java.net.URI; // SH 공고 링크의 주소 형식을 검사
 import java.net.URLDecoder; // 길어진 퍼센트 인코딩 파일명을 원래 이름으로 복원
@@ -30,6 +32,7 @@ import java.nio.file.StandardCopyOption; // 이미 생성한 임시 파일에 �
 import java.security.DigestInputStream; // 파일을 저장하는 동안 SHA-256 해시도 계산
 import java.security.MessageDigest; // 이름이 달라도 동일한 PDF 내용을 식별
 import java.security.NoSuchAlgorithmException; // Java에서 해시 알고리즘을 생성하지 못한 경우
+import java.time.LocalDateTime;
 import java.util.Arrays; // 업로드 파일의 헤더 바이트를 비교
 import java.util.HexFormat; // 해시 바이트를 DB에 저장할 64자리 문자열로 변환
 
@@ -53,12 +56,26 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
         if (file == null || file.isEmpty()) { // 업로드 파일이 없거나 내용이 비어 있는지 검사
             throw new BusinessException(ErrorCode.NOTICE_PDF_REQUIRED); // 화면에 PDF를 선택해 달라는 오류를 보냄
         }
+        try (InputStream input = file.getInputStream()) {
+            return register(input, file.getOriginalFilename(), title, detailUrl, null, null);
+        } catch (IOException e) {
+            throw new UncheckedIOException("SH 공고문 PDF 저장에 실패했습니다.", e);
+        }
+    }
+
+    @Transactional
+    public Long registerCollectedPdf(byte[] pdf, String filename, String title, String detailUrl,
+                                     String downloadUrl, LocalDateTime postDate) {
+        return register(new ByteArrayInputStream(pdf), filename, title, detailUrl, downloadUrl, postDate);
+    }
+
+    private Long register(InputStream pdf, String originalFilename, String title, String detailUrl,
+                          String downloadUrl, LocalDateTime postDate) {
         if (title == null || title.isBlank() || title.strip().length() > 300) { // 제목을 입력했으며 DB 컬럼 길이 안인지 확인
             throw new BusinessException(ErrorCode.INVALID_NOTICE_TITLE); // 제목 오류를 HTTP 400으로 반환
         }
         String validatedDetailUrl = validateDetailUrl(detailUrl); // 복사 형식을 정리하고 SH 공식 공고 링크인지 검사
 
-        String originalFilename = file.getOriginalFilename(); // 관리자가 선택한 원래 파일명을 읽음
         String fileName = originalFilename == null || originalFilename.isBlank() // 원래 파일명이 비었는지 확인
                 ? "공고문.pdf" // 이름이 없으면 기본 파일명을 사용
                 : originalFilename; // 원래 이름이 있으면 DB 표시용으로 사용
@@ -73,19 +90,21 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
             throw new BusinessException(ErrorCode.INVALID_NOTICE_FILENAME); // 파일명 오류를 HTTP 400으로 반환
         }
 
-        StoredPdf storedPdf = storePdf(file); // PDF를 보관하면서 경로와 SHA-256 해시를 계산
+        StoredPdf storedPdf = storePdf(pdf); // PDF를 보관하면서 경로와 SHA-256 해시를 계산
         if (noticeFileRepository.existsByShPdfSha256(storedPdf.sha256()) || matchesLegacyPdf(storedPdf.path())) { // 신규와 기존 등록 PDF를 확인
             throw new BusinessException(ErrorCode.DUPLICATE_SH_NOTICE_PDF); // 공고 저장 전에 중복 요청을 거절
         }
         Notice notice = noticeRepository.save(Notice.builder() // 공고를 DB에 저장해 공고 번호를 발급받음
                 .source("SH") // 출처 기관을 SH로 기록
                 .title(title.strip()) // 공고 제목을 저장
+                .supplyType(ShNoticeCollectService.supplyType(title)) // 제목에 명시된 공급 유형을 저장
+                .postDate(postDate)
                 .detailUrl(validatedDetailUrl) // 검사를 통과한 SH 게시글 주소를 저장
                 .build()); // 빌더가 공고 객체를 완성
 
         try { // 동시에 들어온 등록도 DB에서 중복을 확인한다.
-            noticeFileRepository.saveAndFlush(NoticeFile.forShUpload(
-                    notice, fileName, storedPdf.path().toString(), storedPdf.sha256())); // 첨부 정보의 고유 인덱스를 즉시 검사
+            noticeFileRepository.saveAndFlush(NoticeFile.forShPdf(
+                    notice, fileName, storedPdf.path().toString(), storedPdf.sha256(), downloadUrl));
         } catch (DataIntegrityViolationException e) { // DB가 첨부 정보 저장을 거절하면 원인을 구분
             String cause = e.getMostSpecificCause().getMessage(); // MariaDB가 알려 준 제약조건 이름을 확인
             if (cause != null && cause.contains(PDF_HASH_INDEX)) { // 같은 PDF를 먼저 저장한 요청이 있는 경우
@@ -94,7 +113,9 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
             throw e; // 다른 DB 저장 오류는 기존 공통 처리로 전달
         }
         // DB 저장이 확정(커밋)된 뒤에 AI 추출이 시작되도록 알림만 남긴다. 추출은 1~3분 걸려서 등록 응답이 기다리지 않게 한다.
-        eventPublisher.publishEvent(new ShNoticeUploadedEvent(notice.getId(), storedPdf.path()));
+        if (downloadUrl == null) {
+            eventPublisher.publishEvent(new ShNoticeUploadedEvent(notice.getId(), storedPdf.path()));
+        }
         return notice.getId(); // 컨트롤러에 새 공고 번호를 반환
     }
 
@@ -139,8 +160,9 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
         return cleanedUrl; // 검증한 주소를 공고에 저장할 수 있도록 반환
     }
 
-    private StoredPdf storePdf(MultipartFile file) { // PDF 헤더를 확인하고 비공개 폴더에 저장하면서 해시를 계산
-        try (BufferedInputStream input = new BufferedInputStream(file.getInputStream())) { // 업로드 스트림을 열고 작업이 끝나면 닫음
+    private StoredPdf storePdf(InputStream pdf) { // PDF 헤더를 확인하고 비공개 폴더에 저장하면서 해시를 계산
+        try {
+            BufferedInputStream input = new BufferedInputStream(pdf);
             input.mark(PDF_HEADER.length); // 헤더를 읽기 전에 파일의 시작 위치를 표시
             if (!Arrays.equals(input.readNBytes(PDF_HEADER.length), PDF_HEADER)) { // 파일 앞부분에 PDF 헤더가 있는지 검사
                 throw new BusinessException(ErrorCode.INVALID_NOTICE_PDF); // PDF 형식 오류를 HTTP 400으로 보냄
@@ -152,9 +174,7 @@ public class ShNoticeUploadService { // SH PDF 등록에 필요한 검증과 저
             Path storedFile = Files.createTempFile(directory, "sh-notice-", ".pdf"); // 원본 파일명과 별개로 충돌하지 않는 서버 파일명을 생성
             deleteOnRollback(storedFile); // DB 저장이 롤백되면 이 파일을 정리하도록 등록
             MessageDigest digest = MessageDigest.getInstance("SHA-256"); // PDF 내용으로 중복을 확인할 해시 계산기를 생성
-            try (DigestInputStream digestInput = new DigestInputStream(input, digest)) { // 복사할 때 읽은 바이트를 해시 계산에도 사용
-                Files.copy(digestInput, storedFile, StandardCopyOption.REPLACE_EXISTING); // PDF 헤더를 포함한 원본 전체를 복사
-            }
+            Files.copy(new DigestInputStream(input, digest), storedFile, StandardCopyOption.REPLACE_EXISTING);
             return new StoredPdf(storedFile, HexFormat.of().formatHex(digest.digest())); // 저장 경로와 완성한 해시를 반환
         } catch (NoSuchAlgorithmException e) { // 런타임이 필수 알고리즘을 제공하지 못하면 저장을 중단
             throw new IllegalStateException("SHA-256 해시를 계산할 수 없습니다.", e); // DB 작업과 저장 파일을 롤백

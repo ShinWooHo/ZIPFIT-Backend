@@ -181,6 +181,54 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                 .query(Boolean.class).single();
     }
 
+    public java.util.Optional<String> findShDetailsDraft(long noticeId) {
+        return jdbcClient.sql("""
+                SELECT sh_details_draft FROM notice
+                WHERE notice_id = :id AND source = 'SH' AND sh_details_draft IS NOT NULL
+                """).param("id", noticeId).query(String.class).optional();
+    }
+
+    public boolean lockShNoticeForExtraction(long noticeId) {
+        return jdbcClient.sql("""
+                SELECT notice_id FROM notice
+                WHERE notice_id = :id AND source = 'SH' AND extract_status IN ('PENDING', 'REVIEW_REQUIRED')
+                FOR UPDATE
+                """).param("id", noticeId).query(Long.class).optional().isPresent();
+    }
+
+    public void saveShDetailsDraft(long noticeId, String draft) {
+        jdbcClient.sql("""
+                UPDATE notice SET sh_details_draft = :draft WHERE notice_id = :id AND source = 'SH'
+                """).param("id", noticeId).param("draft", draft).update();
+    }
+
+    public void saveReviewedShDetails(long noticeId, LocalDateTime start, LocalDateTime end, String region,
+                                      java.util.List<com.example.zipfit.dto.notice.ShNoticeDetails.Supply> supplies) {
+        jdbcClient.sql("""
+                UPDATE notice SET apply_start_date = :start, apply_end_date = :end,
+                    close_date = :end, region = COALESCE(:region, region),
+                    status = CASE
+                        WHEN :end IS NULL THEN status
+                        WHEN :end < :now THEN '접수마감'
+                        WHEN :start <= :now THEN '접수중'
+                        ELSE '공고중'
+                    END
+                WHERE notice_id = :id AND source = 'SH'
+                """).param("id", noticeId).param("start", start).param("end", end)
+                .param("now", LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")))
+                .param("region", region.isBlank() || region.length() > 50 ? null : region)
+                .update();
+        jdbcClient.sql("DELETE FROM supply_unit WHERE notice_id = :id").param("id", noticeId).update();
+        for (var supply : supplies) {
+            jdbcClient.sql("""
+                    INSERT INTO supply_unit (notice_id, sbd_lgo_nm, location, house_type, supply_count)
+                    VALUES (:id, :name, :location, :type, :count)
+                    """).param("id", noticeId).param("name", supply.complexName())
+                    .param("location", supply.location()).param("type", supply.houseType())
+                    .param("count", supply.supplyCount()).update();
+        }
+    }
+
     public boolean hasRules(long noticeId) {
         return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM eligibility_rule WHERE notice_id = :noticeId)")
                 .param("noticeId", noticeId)
@@ -216,6 +264,10 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
         return jdbcClient.sql("SELECT field_code FROM rule_field WHERE field_code = :fieldCode")
                 .param("fieldCode", fieldCode)
                 .query(String.class).optional();
+    }
+
+    public java.util.Set<String> findRuleFieldCodes() {
+        return jdbcClient.sql("SELECT field_code FROM rule_field").query(String.class).set();
     }
 
     public void updateReviewRule(long ruleId, String fieldCode, UpdateReviewRuleRequest request) {
@@ -319,6 +371,7 @@ public class NoticeExtractRepository { // 추출 실행 기록과 자격 규칙 
                     apply_method = COALESCE(:applyMethod, apply_method),
                     extract_status = :status
                 WHERE notice_id = :noticeId
+                  AND NOT (COALESCE(source, '') = 'SH' AND COALESCE(extract_status, '') = 'APPROVED')
                 """)
                 .param("noticeDate", noticeDate)
                 .param("applyMethod", applyMethod)

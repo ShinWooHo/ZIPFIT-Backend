@@ -1,6 +1,7 @@
 package com.example.zipfit.service;
 
 import com.example.zipfit.domain.Notice;
+import com.example.zipfit.constant.NoticeExtractStatus;
 import com.example.zipfit.dto.notice.*;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
@@ -51,8 +52,7 @@ public class NoticeService {
     @Transactional(readOnly = true)
     public NoticeDetailResponseDto getNoticeDetail(Long noticeId) {
         // 없는 번호면 404 에러로 끝냄
-        Notice notice = noticeRepository.findById(noticeId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTICE_NOT_FOUND));
+        Notice notice = findVisibleNotice(noticeId);
 
         List<SupplyUnitResponseDto> supplies = supplyUnitRepository
                 .findByNoticeIdOrderByIdAsc(noticeId)
@@ -93,8 +93,7 @@ public class NoticeService {
     @Transactional(readOnly = true)
     public NoticeRulesResponseDto getNoticeRules(Long noticeId) {
         // 없는 번호면 404. 공고는 있는데 조건이 0줄이면 빈 목록과 추출 상태를 그대로 내려준다
-        Notice notice = noticeRepository.findById(noticeId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTICE_NOT_FOUND));
+        Notice notice = findVisibleNotice(noticeId);
 
         return new NoticeRulesResponseDto(
                 notice.getId(),
@@ -112,5 +111,12 @@ public class NoticeService {
     // 빈 문자열("")이 오면 필터를 끄도록 null로 바꾼다.
     private String blankToNull(String value) {
         return (value == null || value.isBlank()) ? null : value;
+    }
+
+    private Notice findVisibleNotice(Long noticeId) {
+        return noticeRepository.findById(noticeId)
+                .filter(notice -> !"SH".equals(notice.getSource())
+                        || notice.getExtractStatus() == NoticeExtractStatus.APPROVED)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTICE_NOT_FOUND));
     }
 }

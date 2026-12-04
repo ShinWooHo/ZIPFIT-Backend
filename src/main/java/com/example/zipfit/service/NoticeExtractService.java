@@ -85,14 +85,32 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
 
     // pdf 1건을 한 모델로 추출, 글자를 못 읽는 pdf면 null
     public ExtractResult extractOnce(String model, Path pdf) throws IOException{
+        return extractOnce(model, pdf, false);
+    }
+
+    public ExtractResult extractOnce(String model, Path pdf, boolean includeShDetails) throws IOException {
         List<NoticePdfTextExtractor.PageText> pages = textExtractor.extract(pdf);
         if(textExtractor.isUnreadable(pages)) {
             return null; // 이미지pdf는 보내지 않고 확인 필요로 넘김
         }
 
+        String prompt = NoticeExtractPrompt.PROMPT;
+        if (includeShDetails) {
+            prompt += """
+
+                    SH 상세정보도 추출한다. schedules에는 실제 청약 접수 기간만 넣는다.
+                    순위·공급대상·신청 방식별 일정이 다르면 각각 추출한다.
+                    start/end는 시간이 있으면 YYYY-MM-DDTHH:mm, 날짜만 있으면 YYYY-MM-DD, 값이 없으면 빈 문자열이다.
+                    발표·서류제출·계약 일정은 제외한다.
+                    supplies에는 단지와 주택형의 조합마다 한 행을 넣고 전체 합계 행은 제외한다.
+                    같은 단지·주택형의 총 공급 수가 명시되면 그 값을 쓰고, 모르면 -1로 둔다.
+                    단지명·주소·주택형은 PDF에 나오는 값만 쓰며 모르면 빈 문자열로 둔다.
+                    각 행의 quote에는 원문 표 행 또는 근거 문구, quotePage에는 실제 PDF 쪽 번호를 적는다.
+                    해당 정보가 없으면 빈 배열로 응답한다.
+                    """;
+        }
         NoticeExtractClient.ExtractAnswer answer = client.send(
-                model, pdf, NoticeExtractPrompt.PROMPT, NoticeExtractSchema.schema()
-        );
+                model, pdf, prompt, NoticeExtractSchema.schema(includeShDetails));
 
         NoticeExtraction extraction = jsonMapper.readValue(answer.text(), NoticeExtraction.class);
 
@@ -375,6 +393,10 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
     // 추출 결과를 실행 기록과 규칙 줄로 저장하고, 검증 통과 여부를 돌려줌
     @Transactional
     public SaveResult save(long noticeId, String model, String stage, ExtractResult result) {
+        var shDetails = result.extraction().shDetails();
+        if (shDetails != null && !repository.lockShNoticeForExtraction(noticeId)) {
+            return new SaveResult(true, List.of(), List.of(), null, null);
+        }
         repository.deleteRules(noticeId); // 같은 공고를 다시 돌려도 규칙이 쌓이지 않게
 
         String source = compact(result.pages().stream()
@@ -393,7 +415,20 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
             log.warn("규칙 검사 실패 noticeId={} model={} {}건: {}",
                     noticeId, model, prepared.problems().size(), prepared.problems());
         }
-        boolean passed = prepared.passed();
+        Set<String> registeredCodes = repository.findRuleFieldCodes();
+        Set<String> missingCodes = new LinkedHashSet<>();
+        for (NoticeExtraction.Rule rule : prepared.rules()) {
+            if (!registeredCodes.contains(rule.fieldCode())) missingCodes.add(rule.fieldCode());
+        }
+        for (IncomeRuleExpander.Row row : prepared.incomeRows()) {
+            if (!registeredCodes.contains(row.rule().fieldCode())) missingCodes.add(row.rule().fieldCode());
+        }
+        List<String> problems = new ArrayList<>(prepared.problems());
+        if (!missingCodes.isEmpty()) {
+            problems.add("rule_field에 등록되지 않은 조건 코드: " + missingCodes);
+            log.warn("등록되지 않은 추출 조건 코드 noticeId={} codes={}", noticeId, missingCodes);
+        }
+        boolean passed = prepared.passed() && missingCodes.isEmpty();
 
         // 저장에 성공한 추출 결과도 자동 검증에 실패하면 검수에 필요한 사유를 실행 기록에 남긴다.
         List<String> failureReasons = new ArrayList<>();
@@ -403,28 +438,36 @@ public class NoticeExtractService { // 공고문 pdf에서 자격 조건 추출
         if (!prepared.notFound().isEmpty()) {
             failureReasons.add("PDF 원문에서 확인되지 않은 인용구 " + prepared.notFound().size() + "건");
         }
-        failureReasons.addAll(prepared.problems());
+        failureReasons.addAll(problems);
         long runId = repository.insertRun(noticeId, model, stage, passed ? "PASS" : "FAIL",
                 result.inputTokens(), result.outputTokens(),
                 passed ? null : String.join("\n", failureReasons));
         for (NoticeExtraction.Rule rule : prepared.rules()) {
-            insertRows(noticeId, runId, rule, null, isQuoted(rule.quote(), source));
+            if (registeredCodes.contains(rule.fieldCode())) {
+                insertRows(noticeId, runId, rule, null, isQuoted(rule.quote(), source));
+            }
         }
         for (IncomeRuleExpander.Row row : prepared.incomeRows()) {
             // 계산 금액을 공고문에서 못 찾은 줄은 미검증으로 저장해 판정에서 확인 필요가 되게 함
-            insertRows(noticeId, runId, row.rule(), row.addonKind(),
-                    row.amountOk() && isQuoted(row.rule().quote(), source));
+            if (registeredCodes.contains(row.rule().fieldCode())) {
+                insertRows(noticeId, runId, row.rule(), row.addonKind(),
+                        row.amountOk() && isQuoted(row.rule().quote(), source));
+            }
         }
 
-        // SH 공고는 API로 대조할 데이터가 없어서, 검증을 통과해도 관리자가 확인한 뒤에 공개한다 (11-30 팀장 결정)
-        NoticeExtractStatus status = statusAfterSave(passed, repository.isShNotice(noticeId));
+        boolean shNotice = repository.isShNotice(noticeId);
+        // SH 접수 일정과 공급 정보는 승인 시 반영할 검수용 초안으로 저장한다.
+        if (shNotice && shDetails != null) {
+            repository.saveShDetailsDraft(noticeId, jsonMapper.writeValueAsString(shDetails));
+        }
+        NoticeExtractStatus status = statusAfterSave(passed, shNotice);
         String applyMethod = applyMethodText(result.extraction(), source);
         repository.updateNotice(noticeId,
                 toNoticeDate(result.extraction().noticeDate()),
                 applyMethod,
                 status.name()); // 통과면 판정에 사용, 아니면 관리자 확인
 
-        return new SaveResult(passed, prepared.notFound(), prepared.problems(), incomeSummary(prepared.incomeRows()),
+        return new SaveResult(passed, prepared.notFound(), problems, incomeSummary(prepared.incomeRows()),
                 applyMethod);
     }
 

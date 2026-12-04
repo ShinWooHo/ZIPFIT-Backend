@@ -1,6 +1,7 @@
 package com.example.zipfit.service;
 
 import com.example.zipfit.dto.notice.UpdateReviewRuleRequest;
+import com.example.zipfit.dto.notice.ShNoticeDetails;
 import com.example.zipfit.dto.notice.UpdateReviewRuleRequest.ValueState;
 import com.example.zipfit.error.ErrorCode;
 import com.example.zipfit.error.exception.BusinessException;
@@ -11,6 +12,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -28,6 +31,27 @@ class NoticeRuleReviewServiceTest {
     private final NoticeExtractRepository repository = mock(NoticeExtractRepository.class);
     private final JsonMapper jsonMapper = new JsonMapper();
     private final NoticeRuleReviewService service = new NoticeRuleReviewService(repository, jsonMapper);
+
+    @Test
+    void SH_승인에서_대표_접수일과_검수된_공급정보를_공개_전에_저장한다() {
+        when(repository.lockNoticeForReview(176L)).thenReturn(true);
+        when(repository.hasRules(176L)).thenReturn(true);
+        when(repository.isShNotice(176L)).thenReturn(true);
+        var supply = new ShNoticeDetails.Supply(" 단지 A ", "서울", "36형", 10, "원문", 3);
+        var details = new ShNoticeDetails(List.of(
+                new ShNoticeDetails.Schedule("2026-12-04T10:00", "2026-12-05", "원문", 2),
+                new ShNoticeDetails.Schedule("2026-12-03T09:00", "2026-12-06T18:00", "원문", 2)
+        ), List.of(supply, supply));
+
+        service.approveNotice(176L, 7L, details);
+
+        var order = inOrder(repository);
+        order.verify(repository).saveReviewedShDetails(176L,
+                LocalDateTime.of(2026, 12, 3, 9, 0), LocalDateTime.of(2026, 12, 6, 18, 0),
+                "서울",
+                List.of(new ShNoticeDetails.Supply("단지 A", "서울", "36형", 10, null, 0)));
+        order.verify(repository).approveReviewedNotice(176L);
+    }
 
     @Test
     void 검수_공고에_조건을_추가하고_새_조건_번호를_반환한다() {

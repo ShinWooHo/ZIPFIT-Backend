@@ -4,6 +4,7 @@ import com.example.zipfit.constant.SuccessCode; // 등록 성공 시 응답 코�
 import com.example.zipfit.dto.ApiResponse; // 프로젝트 공통 응답 형식을 사용
 import com.example.zipfit.domain.Notice;
 import com.example.zipfit.dto.notice.UpdateReviewRuleRequest;
+import com.example.zipfit.dto.notice.ShNoticeDetails;
 import com.example.zipfit.service.NoticeRuleReviewService;
 import jakarta.validation.Valid;
 import com.example.zipfit.error.ErrorCode;
@@ -93,7 +94,8 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
                 notice.getId(), notice.getTitle(), notice.getSource(), notice.getSupplyType(),
                 notice.getPostDate(), notice.getExtractStatus(), notice.getDetailUrl(),
                 runs.isEmpty() ? null : runs.getFirst(), runs,
-                noticeExtractRepository.findReviewRules(noticeId)
+                noticeExtractRepository.findReviewRules(noticeId),
+                "SH".equals(notice.getSource()) ? noticeExtractRepository.findShDetailsDraft(noticeId).orElse(null) : null
         );
         return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_FETCHED, detail);
     }
@@ -138,9 +140,10 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
     @PostMapping("/reviews/{noticeId}/approve")
     public ResponseEntity<ApiResponse<Void>> approveReview(
             @PathVariable @Positive long noticeId,
-            @AuthenticationPrincipal JwtPrincipal principal
+            @AuthenticationPrincipal JwtPrincipal principal,
+            @RequestBody(required = false) ShNoticeDetails reviewedDetails
     ) {
-        noticeRuleReviewService.approveNotice(noticeId, principal.userId());
+        noticeRuleReviewService.approveNotice(noticeId, principal.userId(), reviewedDetails);
         return ResponseUtil.success(SuccessCode.NOTICE_REVIEW_APPROVED);
     }
 
@@ -191,5 +194,5 @@ public class AdminController { // HTTP 요청과 응답을 담당하는 클래�
                                LocalDateTime postDate, NoticeExtractStatus extractStatus,
                                String detailUrl, ExtractionRunSummary latestExtractionRun,
                                List<ExtractionRunSummary> extractionRuns,
-                               List<ReviewRule> rules) {}
+                               List<ReviewRule> rules, String shDetailsDraft) {}
 }

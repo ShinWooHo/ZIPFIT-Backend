@@ -26,7 +26,14 @@ public class NoticeExtractJob { // 받아 둔 pdf를 차례로 추출 (공고 1�
         List<NoticeFile> files = noticeFileRepository.findLhPdfsToExtract(
                 NoticeExtractRunner.TARGET_AIS_TYPES, LhNoticeFileDownloadService.PDF_ROLES,
                 PageRequest.of(0, limit * 2)); // 공고문과 정정공고문이 같이 있는 공고가 있어 넉넉히 읽음
+        return runFiles(files, limit);
+    }
 
+    public int runPendingSh(int limit) {
+        return runFiles(noticeFileRepository.findCollectedShPdfsToExtract(PageRequest.of(0, limit)), limit);
+    }
+
+    private int runFiles(List<NoticeFile> files, int limit) {
         Map<Long, NoticeFile> latest = new LinkedHashMap<>(); // 공고마다 pdf 하나만 추출
         for (NoticeFile file : files) {
             latest.merge(file.getNotice().getId(), file, NoticeExtractJob::better);

@@ -23,6 +23,7 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
     private NoticeCollectJob collectJob;
     private LhNoticeFileDownloadService downloadService;
     private NoticeExtractJob extractJob;
+    private ShNoticeCollectService shCollectService;
     private NoticeDeadlineJob deadlineJob;
     private NoticeScheduler scheduler;
 
@@ -32,17 +33,20 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
         collectJob = mock(NoticeCollectJob.class);
         downloadService = mock(LhNoticeFileDownloadService.class);
         extractJob = mock(NoticeExtractJob.class);
+        shCollectService = mock(ShNoticeCollectService.class);
         deadlineJob = mock(NoticeDeadlineJob.class);
-        scheduler = new NoticeScheduler(collectService, collectJob, downloadService, extractJob, deadlineJob);
+        scheduler = new NoticeScheduler(collectService, collectJob, downloadService, extractJob, shCollectService, deadlineJob);
         ReflectionTestUtils.setField(scheduler, "limit", 10);
     }
 
     @Test
-    void 닫기_수집_받기_추출_순서로_돈다() {
+    void 마감_처리_후_SH를_LH보다_먼저_수집하고_추출한다() {
         scheduler.run(NOW);
 
-        InOrder order = inOrder(collectService, collectJob, downloadService, extractJob, deadlineJob);
+        InOrder order = inOrder(collectService, collectJob, downloadService, extractJob, shCollectService, deadlineJob);
         order.verify(collectService).closeExpired(NOW);
+        order.verify(shCollectService).collect(10);
+        order.verify(extractJob).runPendingSh(10);
         order.verify(collectService).collect("20251128", "20261128", "06", "공고중"); // 게시일 기간은 최근 1년
         order.verify(collectService).collect("20251128", "20261128", "39", "정정공고중");
         order.verify(collectJob).collectOpenTargetSupplies(10); // 공급정보가 먼저 있어야 상세에서 소재지를 채움
@@ -72,5 +76,7 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
         verify(collectJob).collectOpenTargetSupplies(10);
         verify(downloadService).downloadPendingTargets(0, 10);
         verify(extractJob).runPending(10);
+        verify(shCollectService).collect(10);
+        verify(extractJob).runPendingSh(10);
     }
 }

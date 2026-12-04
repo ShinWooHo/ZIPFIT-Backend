@@ -63,6 +63,14 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
                                          @Param("fileRoles") List<String> fileRoles,
                                          Pageable pageable);
 
+    @Query("""
+            select f from NoticeFile f join fetch f.notice n
+            where n.source = 'SH' and f.fileRole = 'PDF'
+              and f.fileUrl is not null and f.serverPath is not null
+              and n.extractStatus = com.example.zipfit.constant.NoticeExtractStatus.PENDING
+            order by f.id asc
+            """)
+    List<NoticeFile> findCollectedShPdfsToExtract(Pageable pageable);
     // 접수 마감일을 아는 접수마감 전 lh 공고의 받아 둔 pdf 전부 (마감 시각 읽기용). 한 공고에 pdf가 여럿이면 모두 온다
     @Query("""
             select f from NoticeFile f join fetch f.notice n
