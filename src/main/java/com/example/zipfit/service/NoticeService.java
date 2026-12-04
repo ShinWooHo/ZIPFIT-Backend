@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -33,7 +34,7 @@ public class NoticeService {
 
     // 공고 목록을 최신 게시일 순으로 페이지 단위로 조회한다.
     @Transactional(readOnly = true)
-    public NoticePageResponseDto getNoticeList(String supplyType, String region, int page, int size) {
+    public NoticePageResponseDto getNoticeList(String supplyType, String region, boolean includeClosed, int page, int size) {
         // 음수 페이지나 너무 큰 size가 들어와도 안전한 범위로 맞춘다.
         int safePage = Math.max(page - 1, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
@@ -42,7 +43,7 @@ public class NoticeService {
         Pageable pageable = PageRequest.of(safePage, safeSize);
 
         var result = noticeRepository
-                .findNoticeList(blankToNull(supplyType), blankToNull(region), pageable)
+                .findNoticeList(blankToNull(supplyType), blankToNull(region), includeClosed, LocalDate.now().atStartOfDay(), pageable)
                 .map(FindAllNoticeResponseDto::from);
         return NoticePageResponseDto.from(result);
     }
@@ -101,9 +102,10 @@ public class NoticeService {
     }
 
     // 지역별 공고 수를 조회한다. 공급 유형은 값이 있을 때만 거른다.
+    // 접수 중 수는 목록과 같은 기준(오늘 0시)으로 세어, 접수 마감일이 지난 공고는 상태가 아직 안 바뀌었어도 빼고 센다
     @Transactional(readOnly = true)
     public List<RegionCountResponseDto> getRegionCounts(String supplyType) {
-        return noticeRepository.countByRegion(blankToNull(supplyType));
+        return noticeRepository.countByRegion(blankToNull(supplyType), java.time.LocalDate.now().atStartOfDay());
     }
 
     // 빈 문자열("")이 오면 필터를 끄도록 null로 바꾼다.

@@ -71,6 +71,14 @@ public interface NoticeFileRepository extends JpaRepository<NoticeFile, Long> {
             order by f.id asc
             """)
     List<NoticeFile> findCollectedShPdfsToExtract(Pageable pageable);
+    // 접수 마감일을 아는 접수마감 전 lh 공고의 받아 둔 pdf 전부 (마감 시각 읽기용). 한 공고에 pdf가 여럿이면 모두 온다
+    @Query("""
+            select f from NoticeFile f join fetch f.notice n
+            where n.source = 'LH' and n.status <> '접수마감' and n.applyEndDate is not null
+              and f.fileRole in :fileRoles and f.serverPath is not null
+            order by n.id asc, f.id asc
+            """)
+    List<NoticeFile> findLhOpenPdfsWithEndDate(@Param("fileRoles") List<String> fileRoles);
 
     /**
      * 새 PDF에서 계산한 SHA-256 해시가 이미 저장돼 있는지 확인한다.

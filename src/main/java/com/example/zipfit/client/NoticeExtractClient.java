@@ -46,6 +46,11 @@ public class NoticeExtractClient { // 공고문 pdf를 클로드한테 보냄
     public record ExtractAnswer(String text, int inputTokens, int outputTokens) {
     }
 
+    // API 키가 설정되어 있는지 (없으면 부르기 전에 건너뛰려고)
+    public boolean hasApiKey() {
+        return !apiKey.isBlank();
+    }
+
     // pdf와 질문을 보내고 json글자 받기
     public ExtractAnswer send(String model, Path path, String prompt, Map<String, Object> schema)
             throws IOException {
@@ -60,11 +65,47 @@ public class NoticeExtractClient { // 공고문 pdf를 클로드한테 보냄
                 )
         );
 
-        Map<String, Object> question = Map.of("type", "text", "text", prompt);
+        return post(model, pdf, prompt, schema);
+    }
+
+    // pdf 여러 개와 질문을 한 번에 보내고 json글자 받기 (단지별로 공고문이 따로 붙은 공고)
+    public ExtractAnswer send(String model, List<Path> paths, String prompt, Map<String, Object> schema)
+            throws IOException {
+        if (apiKey.isBlank()) {
+            throw new IllegalStateException("ANTHROPIC_API_KEY 없음");
+        }
+        List<Map<String, Object>> pdfs = new java.util.ArrayList<>();
+        for (Path path : paths) {
+            pdfs.add(Map.of(
+                    "type", "document",
+                    "source", Map.of("type", "base64",
+                            "media_type", "application/pdf",
+                            "data", encodePdf(path))));
+        }
+        return post(model, pdfs, prompt, schema);
+    }
+
+    // pdf가 아닌 파일(hwpx, xlsx)에서 꺼낸 글자와 질문을 보내고 json글자 받기
+    public ExtractAnswer sendText(String model, String documentText, String prompt, Map<String, Object> schema) {
+        if (apiKey.isBlank()) {
+            throw new IllegalStateException("ANTHROPIC_API_KEY 없음");
+        }
+        return post(model, Map.of("type", "text", "text", "[파일 내용]\n" + documentText), prompt, schema);
+    }
+
+    // 자료(pdf 또는 글자) 한 덩이와 질문을 보냄
+    private ExtractAnswer post(String model, Map<String, Object> material, String prompt, Map<String, Object> schema) {
+        return post(model, List.of(material), prompt, schema);
+    }
+
+    // 자료 여러 덩이를 차례로 놓고 맨 뒤에 질문을 붙여 보냄
+    private ExtractAnswer post(String model, List<Map<String, Object>> materials, String prompt, Map<String, Object> schema) {
+        List<Map<String, Object>> content = new java.util.ArrayList<>(materials);
+        content.add(Map.of("type", "text", "text", prompt));
 
         Map<String, Object> body = Map.of("model", model,
                 "max_tokens", 40000,
-                "messages", List.of(Map.of("role", "user", "content", List.of(pdf, question))),
+                "messages", List.of(Map.of("role", "user", "content", content)),
                 "output_config", Map.of("format", Map.of("type", "json_schema", "schema", schema)
                 )
         );

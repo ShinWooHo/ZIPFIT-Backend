@@ -42,12 +42,13 @@ public class NoticeController {
     public ResponseEntity<ApiResponse<NoticePageResponseDto>> getNoticeList(
             @RequestParam(name = "supplyType", required = false) String supplyType,
             @RequestParam(name = "region", required = false) String region,
+            @RequestParam(name = "includeClosed", defaultValue = "false") boolean includeClosed,
             @RequestParam(name = "page", defaultValue = "1") @Min(1) int page,
             @RequestParam(name = "size", defaultValue = "20") @Min(1) @Max(50) int size
     ) {
         return ResponseUtil.success(
                 SuccessCode.NOTICE_LIST_FETCHED,
-                noticeService.getNoticeList(supplyType, region, page, size)
+                noticeService.getNoticeList(supplyType, region, includeClosed, page, size)
         );
     }
 

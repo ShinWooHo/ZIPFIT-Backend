@@ -24,6 +24,7 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
     private LhNoticeFileDownloadService downloadService;
     private NoticeExtractJob extractJob;
     private ShNoticeCollectService shCollectService;
+    private NoticeDeadlineJob deadlineJob;
     private NoticeScheduler scheduler;
 
     @BeforeEach
@@ -34,6 +35,8 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
         extractJob = mock(NoticeExtractJob.class);
         shCollectService = mock(ShNoticeCollectService.class);
         scheduler = new NoticeScheduler(collectService, collectJob, downloadService, extractJob, shCollectService);
+        deadlineJob = mock(NoticeDeadlineJob.class);
+        scheduler = new NoticeScheduler(collectService, collectJob, downloadService, extractJob, deadlineJob);
         ReflectionTestUtils.setField(scheduler, "limit", 10);
     }
 
@@ -42,6 +45,7 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
         scheduler.run(NOW);
 
         InOrder order = inOrder(collectService, collectJob, downloadService, extractJob, shCollectService);
+        InOrder order = inOrder(collectService, collectJob, downloadService, extractJob, deadlineJob);
         order.verify(collectService).closeExpired(NOW);
         order.verify(shCollectService).collect(10);
         order.verify(extractJob).runPendingSh(10);
@@ -51,6 +55,7 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
         order.verify(collectJob).collectOpenTargetDetails(10);
         order.verify(collectService).linkCorrections();
         order.verify(downloadService).downloadPendingTargets(0, 10);
+        order.verify(deadlineJob).readOpen(); // 공고문을 받은 다음에 읽음
         order.verify(extractJob).runPending(10);
     }
 

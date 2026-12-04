@@ -64,11 +64,11 @@ public class NoticeExtractJob { // 받아 둔 pdf를 차례로 추출 (공고 1�
     }
 
     // 파일 이름에 "요약"이 있으면 자격 조건 표가 빠진 요약 공고문
-    private static boolean isSummary(NoticeFile file) {
+    static boolean isSummary(NoticeFile file) {
         return file.getFileName() != null && file.getFileName().contains("요약");
     }
 
-    private static boolean isCorrection(NoticeFile file) {
+    static boolean isCorrection(NoticeFile file) {
         return file.getFileRole() != null && file.getFileRole().startsWith("정정");
     }
 }

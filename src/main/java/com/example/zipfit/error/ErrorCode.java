@@ -23,6 +23,9 @@ public enum ErrorCode {
     DUPLICATE_SH_NOTICE_PDF(HttpStatus.CONFLICT, "이미 등록한 SH 공고문 PDF입니다."), // 같은 PDF 내용으로 다시 등록할 때 사용
     UPLOAD_TOO_LARGE(HttpStatus.valueOf(413), "업로드 용량 제한을 초과했습니다."), // 파일이나 요청 전체가 서버 설정의 업로드 한도를 넘었을 때 사용
     NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "공고를 찾을 수 없습니다."),
+    INVALID_RANK_RESIDENCE(HttpStatus.BAD_REQUEST, "거주지를 시·도, 시·군·구 순서의 정식 이름으로 띄어 써 주세요. 예: 경기도 이천시 갈산동"), // 내 순위 계산에 쓸 수 없는 거주지 형식
+    APPLY_STATUS_COLLECT_RUNNING(HttpStatus.CONFLICT, "신청현황 수집이 이미 실행 중입니다."), // 같은 글을 두 번 받지 않게 막음
+    NOTICE_RANK_EXTRACT_RUNNING(HttpStatus.CONFLICT, "순위 추출이 이미 실행 중입니다."), // 같은 공고를 두 번 추출하지 않게 막음
     REVIEW_RULE_NOT_FOUND(HttpStatus.NOT_FOUND, "수정할 수 있는 검수 대상 조건을 찾을 수 없습니다."),
     NOTICE_REVIEW_RULES_REQUIRED(HttpStatus.CONFLICT, "자격 조건이 없는 공고는 승인할 수 없습니다."),
     INVALID_RULE_FIELD_CODE(HttpStatus.BAD_REQUEST, "등록된 조건 코드를 입력해 주세요."),

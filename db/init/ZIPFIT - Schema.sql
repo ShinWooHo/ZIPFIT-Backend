@@ -173,6 +173,7 @@ CREATE TABLE notice
     apply_start_date   DATETIME NULL   COMMENT '접수 시작일',
     apply_end_date     DATETIME NULL   COMMENT '접수 마감일',
     sh_details_draft   LONGTEXT NULL   COMMENT 'SH 접수 일정·공급정보 추출 초안과 원문 근거',
+    apply_deadline     DATETIME NULL   COMMENT '인터넷 접수 마감 일시(공고문에서 읽음). NULL이면 시각을 모르므로 접수 마감일 그날 끝까지로 본다',
     apply_method       VARCHAR(50) NULL   COMMENT '신청 방식',
     status             VARCHAR(20) NULL   COMMENT '공고 상태',
     is_correction      BOOLEAN NULL   COMMENT '정정공고 여부',
@@ -251,6 +252,30 @@ CREATE TABLE eligibility_rule
     verified_yn    BOOLEAN NULL   COMMENT '검증 통과 여부',
     PRIMARY KEY (rule_id)
 ) COMMENT='공고별 자격 조건';
+
+-- 공고문에 적힌 입주자 선정 순위 기준. 신청 자격(eligibility_rule)과 따로 둔다.
+-- 순위는 신청을 막는 조건이 아니라 당첨 우선순위라서, 자격 판정에 섞으면 순위 밖인 사람이 신청 불가로 나온다.
+-- 단지와 전용면적 범위마다 기준이 달라 줄을 나눈다. 순위 없이 뽑는 공고는 rank_no가 NULL인 표시 줄 하나만 둔다.
+CREATE TABLE notice_rank_rule
+(
+    rank_rule_id BIGINT NOT NULL AUTO_INCREMENT   COMMENT '순위 기준 번호',
+    notice_id    BIGINT NOT NULL   COMMENT '공고 번호',
+    complex_name VARCHAR(100) NULL   COMMENT '단지명(supply_unit.sbd_lgo_nm과 같은 글자). NULL이면 공고의 모든 단지',
+    segment      VARCHAR(50) NULL   COMMENT '계층·공급 대상 이름(청년, 신혼부부 등). NULL이면 모든 신청자',
+    area_from    DECIMAL(6, 2) NULL   COMMENT '전용면적 하한(㎡, 이상). NULL이면 하한 없음',
+    area_below   DECIMAL(6, 2) NULL   COMMENT '전용면적 상한(㎡, 미만). NULL이면 상한 없음',
+    rank_no      TINYINT NULL   COMMENT '순위. 표시 줄(선착순 등)은 NULL',
+    kind         VARCHAR(20) NOT NULL   COMMENT '기준 종류: RESIDENCE(거주 지역), PLACE(거주지 또는 대학·직장 소재지), SUBSCRIPTION(청약 납입 횟수), REST(앞 순위가 아닌 사람 전부), OTHER(문장 기준), FIRST_COME·NOT_STATED·REVIEW(표시 줄), PRIOR(표시 줄: 먼저 적용되는 다른 순위 체계 안내)',
+    regions      VARCHAR(500) NULL   COMMENT '거주 지역 목록(쉼표 구분, 시·도부터)',
+    min_count    INT NULL   COMMENT '청약통장 최소 납입 횟수',
+    rule_text    VARCHAR(300) NULL   COMMENT '기준을 풀어 쓴 문장',
+    quote        TEXT NULL   COMMENT '원문 근거',
+    quote_page   SMALLINT NULL   COMMENT '근거 쪽수',
+    model        VARCHAR(50) NULL   COMMENT '추출한 모델',
+    created_at   DATETIME NULL   COMMENT '추출 시각',
+    PRIMARY KEY (rank_rule_id),
+    KEY idx_notice_rank_rule_notice (notice_id)
+) COMMENT='공고별 선정 순위 기준';
 
 -- 가입 시 받는 계정과 혼인 정보의 기준 테이블.
 -- 이메일 고유 키로 계정 중복을 막고 로그인 검증에 사용하는 비밀번호 해시를 보관한다.
@@ -333,6 +358,8 @@ ALTER TABLE eligibility_rule
     ADD CONSTRAINT fk_eligibility_rule_rule_field FOREIGN KEY (field_code) REFERENCES rule_field (field_code);
 ALTER TABLE rule_field
     ADD CONSTRAINT fk_rule_field_input_field FOREIGN KEY (input_code) REFERENCES input_field (input_code);
+ALTER TABLE notice_rank_rule
+    ADD CONSTRAINT fk_notice_rank_rule_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id) ON DELETE CASCADE;
 -- 검수 이력은 공고를 참조한다. 조건이 삭제되면 조건 참조만 NULL로 바뀐다.
 ALTER TABLE review_log
     ADD CONSTRAINT fk_review_log_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id);
@@ -367,6 +394,77 @@ CREATE INDEX idx_answer_user_field ON user_answer (user_id, input_code);
 ALTER TABLE notification_interest
     MODIFY region VARCHAR(50) NULL,
     MODIFY supply_type VARCHAR(40) NULL;
+
+-- 인터넷 접수 마감 일시. LH API는 접수 마감 날짜만 주므로 시각은 공고문에서 읽어 따로 둔다(신규 DB는 위에서 이미 만들어 건너뜀).
+-- 마감 여부는 COALESCE(apply_deadline, DATE(apply_end_date) + INTERVAL 1 DAY) <= NOW() 로 본다.
+-- apply_end_date는 시각이 00:00이라 NOW()와 바로 비교하면 마감일 아침에 이미 마감으로 나온다.
+-- [주의] 서버를 띄우기 전에 실행한다. Notice 엔티티가 이 칸을 읽으므로 칸이 없는 DB에서는 공고 조회(목록·상세)가 전부 실패한다.
+-- 공고 목록(#7)과 지역별 접수 중 수(#10)는 이 시각을 쓰지 않고 날짜만 본다: 접수마감이 아니고 apply_end_date가 오늘 0시 이후(또는 NULL)인 공고.
+ALTER TABLE notice
+    ADD COLUMN IF NOT EXISTS apply_deadline DATETIME NULL COMMENT '인터넷 접수 마감 일시(공고문에서 읽음). NULL이면 시각을 모르므로 접수 마감일 그날 끝까지로 본다' AFTER apply_end_date;
+
+-- 공고별 선정 순위 기준 표. 기존 DB에는 없으므로 여기서 만든다(신규 DB는 위에서 이미 만들어 건너뜀).
+-- quote_page(근거 쪽수)는 공고문 pdf 여러 개를 같이 읽은 공고에서는 NULL이다(어느 파일의 쪽인지 알 수 없음).
+CREATE TABLE IF NOT EXISTS notice_rank_rule
+(
+    rank_rule_id BIGINT NOT NULL AUTO_INCREMENT   COMMENT '순위 기준 번호',
+    notice_id    BIGINT NOT NULL   COMMENT '공고 번호',
+    complex_name VARCHAR(100) NULL   COMMENT '단지명(supply_unit.sbd_lgo_nm과 같은 글자). NULL이면 공고의 모든 단지',
+    segment      VARCHAR(50) NULL   COMMENT '계층·공급 대상 이름(청년, 신혼부부 등). NULL이면 모든 신청자',
+    area_from    DECIMAL(6, 2) NULL   COMMENT '전용면적 하한(㎡, 이상). NULL이면 하한 없음',
+    area_below   DECIMAL(6, 2) NULL   COMMENT '전용면적 상한(㎡, 미만). NULL이면 상한 없음',
+    rank_no      TINYINT NULL   COMMENT '순위. 표시 줄(선착순 등)은 NULL',
+    kind         VARCHAR(20) NOT NULL   COMMENT '기준 종류: RESIDENCE, PLACE, SUBSCRIPTION, REST, OTHER, FIRST_COME·NOT_STATED·REVIEW·PRIOR(표시 줄)',
+    regions      VARCHAR(500) NULL   COMMENT '거주 지역 목록(쉼표 구분)',
+    min_count    INT NULL   COMMENT '청약통장 최소 납입 횟수',
+    rule_text    VARCHAR(300) NULL   COMMENT '기준 문장',
+    quote        TEXT NULL   COMMENT '원문 근거',
+    quote_page   SMALLINT NULL   COMMENT '근거 쪽수',
+    model        VARCHAR(50) NULL   COMMENT '추출한 모델',
+    created_at   DATETIME NULL   COMMENT '저장 시각',
+    PRIMARY KEY (rank_rule_id),
+    KEY idx_notice_rank_rule_notice (notice_id),
+    CONSTRAINT fk_notice_rank_rule_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id) ON DELETE CASCADE
+) COMMENT='공고별 선정 순위 기준';
+-- 계층(청년, 신혼부부 등)마다 순위 기준이 다른 유형(행복주택 등)을 담으려고 더한 칸
+ALTER TABLE notice_rank_rule
+    ADD COLUMN IF NOT EXISTS segment VARCHAR(50) NULL COMMENT '계층·공급 대상 이름(청년, 신혼부부 등). NULL이면 모든 신청자' AFTER complex_name;
+
+-- LH 공지사항의 신청(접수)현황 글과, 거기서 읽어 공고에 붙인 숫자. 신규 DB와 기존 DB 모두 여기서 만든다.
+CREATE TABLE IF NOT EXISTS apply_status_post
+(
+    post_id       BIGINT NOT NULL AUTO_INCREMENT   COMMENT '신청현황 글 번호',
+    bbs_sn        VARCHAR(20) NOT NULL   COMMENT 'LH 공지사항 글 번호(bbsSn)',
+    sys_cd        VARCHAR(5) NOT NULL   COMMENT 'LH 시스템 구분(ccrCnntSysDsCd). 글 주소를 만들 때 씀',
+    title         VARCHAR(300) NOT NULL   COMMENT '글 제목',
+    housing_type  VARCHAR(40) NULL   COMMENT '목록의 유형 칸(국민임대 등)',
+    posted_date   DATE NULL   COMMENT '게시일',
+    file_name     VARCHAR(300) NULL   COMMENT '읽은 첨부 파일 이름',
+    announce_date DATE NULL   COMMENT '파일·제목에서 읽은 모집공고일',
+    stage         VARCHAR(20) NULL   COMMENT 'FINAL(접수 마감 뒤 최종), INTERIM(접수 도중), UNKNOWN',
+    basis         VARCHAR(100) NULL   COMMENT '모집 인원 칸의 이름(모집할 예비자수 등)',
+    result        VARCHAR(20) NOT NULL   COMMENT '처리 결과: SAVED, NO_MATCH, NO_DATA, NO_FILE, UNSUPPORTED, REVIEW',
+    model         VARCHAR(50) NULL   COMMENT '추출한 모델',
+    created_at    DATETIME NULL   COMMENT '처리 시각',
+    PRIMARY KEY (post_id),
+    UNIQUE KEY uk_apply_status_post_bbs (bbs_sn)
+) COMMENT='LH 공지사항 신청현황 글';
+
+CREATE TABLE IF NOT EXISTS notice_apply_status
+(
+    status_id       BIGINT NOT NULL AUTO_INCREMENT   COMMENT '신청현황 줄 번호',
+    post_id         BIGINT NOT NULL   COMMENT '신청현황 글 번호',
+    notice_id       BIGINT NOT NULL   COMMENT '공고 번호',
+    complex_name    VARCHAR(100) NOT NULL   COMMENT '단지명(파일에 적힌 그대로)',
+    house_type      VARCHAR(100) NOT NULL   COMMENT '주택형(파일에 적힌 그대로)',
+    group_name      VARCHAR(100) NULL   COMMENT '공급 구분(1순위, 신혼부부 등)',
+    recruit_count   INT NULL   COMMENT '모집 인원·호수. 파일에 없으면 NULL',
+    applicant_count INT NOT NULL   COMMENT '신청자 수',
+    PRIMARY KEY (status_id),
+    KEY idx_notice_apply_status_notice (notice_id),
+    CONSTRAINT fk_notice_apply_status_post FOREIGN KEY (post_id) REFERENCES apply_status_post (post_id) ON DELETE CASCADE,
+    CONSTRAINT fk_notice_apply_status_notice FOREIGN KEY (notice_id) REFERENCES notice (notice_id) ON DELETE CASCADE
+) COMMENT='공고별 신청현황 숫자';
 
 -- ============================================================
 -- ZIPFIT 프로필 입력 항목 등록 및 기존 DB 갱신

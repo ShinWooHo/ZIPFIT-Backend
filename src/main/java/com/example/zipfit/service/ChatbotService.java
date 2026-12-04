@@ -29,7 +29,7 @@ public class ChatbotService {
     private static final List<GuideRule> PROFILE_GUIDE_RULES = List.of(
             new GuideRule(new GuideLink("정부24에서 주민등록등본 확인하기",
                     "https://www.gov.kr/mw/AA020InfoCappView.do?HighCtgCD=A01010001&CappBizCD=13100000015"),
-                    List.of("생년월일", "나이", "몇 살", "연령", "주민등록등본", "가구원", "세대원", "등본")),
+                    List.of("생년월일", "나이", "몇 살", "연령", "주민등록등본", "가구원", "세대원", "등본", "거주", "사는 곳", "전입", "주민등록 주소")),
             new GuideRule(new GuideLink("청약홈에서 주택소유 확인하기",
                     "https://www.applyhome.co.kr/ap/apd/selectHousePosesnList.do"),
                     List.of("무주택", "주택 소유", "주택소유", "주택 보유", "집 소유", "집이 있", "집을 보유",
@@ -44,6 +44,18 @@ public class ChatbotService {
                     "https://www.kidi.or.kr/user/car/carprice.do"),
                     List.of("자동차", "차량", "차값", "중고차", "차량가액", "자동차가액"))
     );
+
+    // 공고별 추가 질문(자녀 · 청약통장)의 확인 사이트. input_field의 check_url과 같은 주소를 사용한다.
+    // 거주 지역은 위 정부24 등본 링크로 안내한다. '내 정보 전체' 질문(ALL_PROFILE_GUIDE_LINKS)에는 넣지 않는다.
+    private static final List<GuideRule> EXTRA_QUESTION_GUIDE_RULES = List.of(
+            new GuideRule(new GuideLink("전자가족관계등록시스템에서 가족관계증명서 확인하기",
+                    "https://efamily.scourt.go.kr"),
+                    List.of("자녀", "출생일", "출산", "태아", "가족관계")),
+            new GuideRule(new GuideLink("청약홈에서 청약통장 납입 횟수 확인하기",
+                    "https://www.applyhome.co.kr"),
+                    List.of("청약통장", "납입", "순위확인"))
+    );
+
     private static final List<GuideLink> ALL_PROFILE_GUIDE_LINKS = PROFILE_GUIDE_RULES.stream()
             .map(GuideRule::link).toList();
     private static final List<String> GENERAL_PROFILE_QUESTION_KEYWORDS =
@@ -144,7 +156,7 @@ public class ChatbotService {
     }
 
     private static List<GuideLink> matchingGuideLinks(String normalizedQuestion) {
-        return PROFILE_GUIDE_RULES.stream()
+        return java.util.stream.Stream.concat(PROFILE_GUIDE_RULES.stream(), EXTRA_QUESTION_GUIDE_RULES.stream())
                 .filter(rule -> rule.keywords().stream().anyMatch(normalizedQuestion::contains))
                 .map(GuideRule::link)
                 .toList();

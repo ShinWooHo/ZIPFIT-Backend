@@ -17,5 +17,13 @@ public record ExtraQuestionResponse(
         String question,                  // 화면에 보여줄 문구. 예를 들어 청약통장에 몇 회 납입했나요?
         String inputType,                 // DATE, NUMBER, SELECT, MULTI 중 화면에 그릴 입력 형식
         List<ChoiceOption> choiceOptions, // 선택형에 표시할 값과 문구 목록
-        String unit                       // 숫자와 함께 표시할 단위. 예를 들어 회, 년
-) {}
+        String unit,                      // 숫자와 함께 표시할 단위. 예를 들어 회, 년
+        String checkMethod,               // 값을 모를 때 확인하는 방법. 예를 들어 청약홈 -> 청약확인 -> 순위확인서
+        String checkUrl                   // 확인할 수 있는 사이트 주소
+) {
+    // 확인 방법이 없는 질문을 만들 때 (테스트 등)
+    public ExtraQuestionResponse(String inputCode, String label, String question,
+                                 String inputType, List<ChoiceOption> choiceOptions, String unit) {
+        this(inputCode, label, question, inputType, choiceOptions, unit, null, null);
+    }
+}
