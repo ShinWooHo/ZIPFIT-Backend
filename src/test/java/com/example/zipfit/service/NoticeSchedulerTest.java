@@ -34,9 +34,8 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
         downloadService = mock(LhNoticeFileDownloadService.class);
         extractJob = mock(NoticeExtractJob.class);
         shCollectService = mock(ShNoticeCollectService.class);
-        scheduler = new NoticeScheduler(collectService, collectJob, downloadService, extractJob, shCollectService);
         deadlineJob = mock(NoticeDeadlineJob.class);
-        scheduler = new NoticeScheduler(collectService, collectJob, downloadService, extractJob, deadlineJob);
+        scheduler = new NoticeScheduler(collectService, collectJob, downloadService, extractJob, shCollectService, deadlineJob);
         ReflectionTestUtils.setField(scheduler, "limit", 10);
     }
 
@@ -44,8 +43,7 @@ class NoticeSchedulerTest { // 예약 실행이 단계를 순서대로 부르고
     void 마감_처리_후_SH를_LH보다_먼저_수집하고_추출한다() {
         scheduler.run(NOW);
 
-        InOrder order = inOrder(collectService, collectJob, downloadService, extractJob, shCollectService);
-        InOrder order = inOrder(collectService, collectJob, downloadService, extractJob, deadlineJob);
+        InOrder order = inOrder(collectService, collectJob, downloadService, extractJob, shCollectService, deadlineJob);
         order.verify(collectService).closeExpired(NOW);
         order.verify(shCollectService).collect(10);
         order.verify(extractJob).runPendingSh(10);
