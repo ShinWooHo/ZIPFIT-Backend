@@ -7,6 +7,7 @@ import java.net.URI;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,10 @@ public record RecommendationDigest(List<JudgmentSummary> updates, Map<Long, Loca
     private static final DateTimeFormatter DEADLINE_FORMAT = DateTimeFormatter.ofPattern("MM.dd");
     private static final String REVIEW_HELP = "정보가 더 필요한 공고예요. 공고 상세에서 추가 질문에 답하면 결과를 볼 수 있어요.";
     private static final String FOOTER = "판정 결과는 참고용이에요. 최종 자격은 공고문과 공급 기관의 심사로 정해져요.";
+
+    // 메일에 보여 줄 최대 개수 (나머지는 '외 N건' + 공고 찾기 링크) 보내지 않은 공고도 '보냄'으로 기록됨
+    private static final int ELIGIBLE_LIMIT = 6;
+    private static final int REVIEW_LIMIT = 3;
 
     public static RecommendationDigest select(List<JudgmentSummary> judgments,
                                               Map<Long, NoticeHistory> candidates) {
@@ -70,12 +75,13 @@ public record RecommendationDigest(List<JudgmentSummary> updates, Map<Long, Loca
     }
 
     private void appendHtmlSection(StringBuilder body, String heading, JudgmentStatus status, URI frontendUrl) {
-        var notices = updates.stream().filter(notice -> notice.status() == status).toList();
+        var all = sorted(status);
+        var notices = all.stream().limit(limitOf(status)).toList();
         if (notices.isEmpty()) {
             return;
         }
         body.append("<h2 style=\"font-size:15px;margin:0 0 4px;\">")
-                .append(heading).append(' ').append(notices.size()).append("건</h2>");
+                .append(heading).append(' ').append(all.size()).append("건</h2>");
         if (status == JudgmentStatus.NEEDS_REVIEW) {
             body.append("<p style=\"margin:0 0 4px;font-size:13px;color:#615d70;\">")
                     .append(REVIEW_HELP).append("</p>");
@@ -93,14 +99,20 @@ public record RecommendationDigest(List<JudgmentSummary> updates, Map<Long, Loca
             body.append("</li>");
         }
         body.append("</ol>");
+        if (all.size() > notices.size()) {
+            body.append("<p style=\"margin:-10px 0 18px;font-size:13px;\"><a style=\"color:#593ecf;\" href=\"")
+                    .append(HtmlUtils.htmlEscape(noticesUrl(frontendUrl).toUriString()))
+                    .append("\">외 ").append(all.size() - notices.size()).append("건은 ZIPFIT에서 확인하세요 →</a></p>");
+        }
     }
 
     private void appendTextSection(StringBuilder body, String heading, JudgmentStatus status, URI frontendUrl) {
-        var notices = updates.stream().filter(notice -> notice.status() == status).toList();
+        var all = sorted(status);
+        var notices = all.stream().limit(limitOf(status)).toList();
         if (notices.isEmpty()) {
             return;
         }
-        body.append("\n[").append(heading).append(' ').append(notices.size()).append("건]\n");
+        body.append("\n[").append(heading).append(' ').append(all.size()).append("건]\n");
         if (status == JudgmentStatus.NEEDS_REVIEW) {
             body.append(REVIEW_HELP).append('\n');
         }
@@ -113,6 +125,10 @@ public record RecommendationDigest(List<JudgmentSummary> updates, Map<Long, Loca
             }
             body.append("\n   ").append(detailUrl(frontendUrl, notice.noticeId())).append('\n');
         }
+        if (all.size() > notices.size()) {
+            body.append("   외 ").append(all.size() - notices.size()).append("건은 ZIPFIT에서 확인하세요: ")
+                    .append(noticesUrl(frontendUrl).toUriString()).append('\n');
+        }
     }
 
     private String intro() {
@@ -121,6 +137,17 @@ public record RecommendationDigest(List<JudgmentSummary> updates, Map<Long, Loca
 
     private UriComponentsBuilder noticesUrl(URI frontendUrl) {
         return UriComponentsBuilder.fromUri(frontendUrl).pathSegment("notices");
+    }
+
+    // 섹션 공고를 마감 가까운 순으로 (마감일 없으면 뒤)
+    private List<JudgmentSummary> sorted(JudgmentStatus status) {
+        return updates.stream().filter(notice -> notice.status() == status)
+                .sorted(Comparator.comparing((JudgmentSummary notice) -> deadlines.get(notice.noticeId()),
+                        Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+    }
+
+    private static int limitOf(JudgmentStatus status) {
+        return status == JudgmentStatus.ELIGIBLE ? ELIGIBLE_LIMIT : REVIEW_LIMIT;
     }
 
     private String detailUrl(URI frontendUrl, long noticeId) {
