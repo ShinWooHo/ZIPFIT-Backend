@@ -17,10 +17,13 @@ public class JudgmentRepository {
     private final JdbcClient jdbc;
 
     // 공고 번호 내림차순으로 목록에 표시하고, 나이는 모집공고일의 날짜를 기준으로 평가한다.
+    // 서비스가 다루는 유형만 판정한다(공고 목록과 같은 조건. NoticeExtractRunner.TARGET_AIS_TYPES와 같아야 함).
+    // SH 공고는 유형 코드가 비어 있어 IS NULL로 남긴다. 주소로 한 건을 여는 findNotice는 유형을 가리지 않는다.
     public List<NoticeSnapshot> findNotices() {
         return jdbc.sql("""
                 SELECT notice_id, title, DATE(notice_date) AS notice_date, extract_status
                 FROM notice
+                WHERE ais_tp_cd IS NULL OR ais_tp_cd IN ('07', '10', '17', '26', '42', '48', '51')
                 ORDER BY notice_id DESC
                 """).query((rs, row) -> new NoticeSnapshot(
                 rs.getLong("notice_id"), rs.getString("title"),
