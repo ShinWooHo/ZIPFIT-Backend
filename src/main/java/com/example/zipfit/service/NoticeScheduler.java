@@ -13,7 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 접수마감이 아닌 대상 유형 공고를 주기적으로 수집 → PDF 받기 → 조건 추출.
+ * 접수마감이 아닌 대상 유형 공고를 주기적으로 수집 → 신청현황 수집 → PDF 받기 → 조건 추출.
  * zipfit.notice-schedule.enabled=true일 때만 돈다 (환경변수로는 ZIPFIT_NOTICE_SCHEDULE_ENABLED=true).
  * 한 번에 limit건씩만 받고 추출한다. 기본 1시간마다 50건이면 하루 최대 1,200건.
  */
@@ -27,6 +27,9 @@ public class NoticeScheduler {
     // 접수마감이 아닌 공고 상태. LH 목록은 상태를 하나씩만 받아서 상태마다 따로 부른다
     static final List<String> OPEN_STATUSES = List.of("공고중", "접수중", "정정공고중");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+    // 신청현황: 최근 7일 글을 보고(LH 목록 요청 1번), 한 번 돌 때 새 글을 10건까지만 처리한다(글 1건마다 Claude 호출)
+    static final int APPLY_STATUS_DAYS = 7;
+    static final int APPLY_STATUS_LIMIT = 10;
 
     private final NoticeCollectService collectService;
     private final NoticeCollectJob collectJob;
@@ -34,6 +37,7 @@ public class NoticeScheduler {
     private final NoticeExtractJob extractJob;
     private final ShNoticeCollectService shCollectService;
     private final NoticeDeadlineJob deadlineJob;
+    private final ApplyStatusJob applyStatusJob;
 
     @Value("${zipfit.notice-schedule.limit:50}") // 한 번 돌 때 받고 추출할 최대 건수
     private int limit;
@@ -63,6 +67,12 @@ public class NoticeScheduler {
         step("공급정보 수집", () -> log.info("공급정보 수집 {}건", collectJob.collectOpenTargetSupplies(limit)));
         step("상세 수집", () -> log.info("상세 수집 {}건", collectJob.collectOpenTargetDetails(limit)));
         step("정정공고 연결", collectService::linkCorrections);
+        // LH 공지사항의 신청현황 글을 공고에 붙임. 단지명으로 공고를 찾으므로 공급정보·상세 수집 뒤에 둔다
+        // 이미 처리한 글은 건너뛰어서, 새 글이 없는 회차는 LH 목록 요청 1번으로 끝난다
+        step("신청현황 수집", () -> {
+            ApplyStatusJob.Summary summary = applyStatusJob.collect(APPLY_STATUS_DAYS, APPLY_STATUS_LIMIT);
+            log.info("신청현황 글 처리 {}건 (공고에 붙인 줄 {})", summary.processed(), summary.rows());
+        });
         step("PDF 받기", () -> downloadService.downloadPendingTargets(0, limit));
         step("마감 시각 읽기", deadlineJob::readOpen); // 받은 공고문에서 인터넷 접수 마감 시각을 읽음 (비용 없음)
         step("조건 추출", () -> log.info("추출 {}건", extractJob.runPending(limit)));
