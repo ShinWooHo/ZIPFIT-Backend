@@ -87,14 +87,16 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
             """)
     List<Long> findOpenTargetIdsWithoutSupplies(@Param("aisTypes") List<String> aisTypes, Pageable pageable);
 
-    // 목록 조회. 토지(01)·상가(22)와 공공분양(신혼희망)(39)·가정어린이집(40) 제외, 정정된 원공고 숨김, 유형·지역은 값이 있을 때만 필터
-    // 공공분양과 가정어린이집은 개인이 입주하는 임대주택이 아니라 서비스 대상이 아님
-    // SH 공고는 LH 유형 코드가 비어 있어서(NULL) IS NULL을 같이 봐야 목록에 나옴 (NULL은 NOT IN 비교에서 빠짐)
+    // 목록 조회. 서비스가 다루는 유형만 보여 준다: 국민임대(07)·행복주택(10)·전세임대(17)·매입임대(26)·행복주택 신혼희망(42)·통합공공임대(48·51)
+    // 이 코드는 조건을 추출하는 유형(NoticeExtractRunner.TARGET_AIS_TYPES)과 같아야 한다. 유형을 늘리면 아래 두 쿼리도 같이 고친다
+    // 영구임대·공공임대·집주인임대·공공분양·가정어린이집 등은 조건도 접수 기간도 받지 않아 목록에서 뺀다(상세 주소로는 열림)
+    // 토지(01)·상가(22) 제외, 정정된 원공고 숨김, 유형·지역은 값이 있을 때만 필터
+    // SH 공고는 LH 유형 코드가 비어 있어서(NULL) IS NULL을 같이 봐야 목록에 나옴 (NULL은 IN 비교에서 빠짐)
     // 정렬은 최신 게시일 순. SH 공고는 게시일이 없어 등록 시각으로 대신하고, 같은 날짜면 공고 번호로 한 번 더 정렬
     @Query("""
             SELECT n FROM Notice n
             WHERE (n.uppAisTpCd IS NULL OR n.uppAisTpCd NOT IN ('01', '22'))
-              AND (n.aisTpCd IS NULL OR n.aisTpCd NOT IN ('39', '40'))
+              AND (n.aisTpCd IS NULL OR n.aisTpCd IN ('07', '10', '17', '26', '42', '48', '51'))
               AND (n.source IS NULL OR n.source <> 'SH'
                    OR n.extractStatus = com.example.zipfit.constant.NoticeExtractStatus.APPROVED)
               AND n.id NOT IN (
@@ -126,7 +128,7 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
                 COUNT(n))
             FROM Notice n
             WHERE (n.uppAisTpCd IS NULL OR n.uppAisTpCd NOT IN ('01', '22'))
-              AND (n.aisTpCd IS NULL OR n.aisTpCd NOT IN ('39', '40'))
+              AND (n.aisTpCd IS NULL OR n.aisTpCd IN ('07', '10', '17', '26', '42', '48', '51'))
               AND (n.source IS NULL OR n.source <> 'SH'
                    OR n.extractStatus = com.example.zipfit.constant.NoticeExtractStatus.APPROVED)
               AND n.id NOT IN (
