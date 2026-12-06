@@ -62,6 +62,7 @@ public class NewNoticeMailRepository {
                           FROM notice n
                           WHERE n.first_seen_at >= :since
                               AND (n.upp_ais_tp_cd IS NULL OR n.upp_ais_tp_cd NOT IN ('01', '22'))
+                              AND (n.ais_tp_cd IS NULL OR n.ais_tp_cd IN ('07', '10', '17', '26', '42', '48', '51'))
                               AND (n.status IS NULL OR n.status <> '접수마감')
                               AND NOT EXISTS (SELECT 1 FROM notice c WHERE c.original_notice_id = n.notice_id)
                               ORDER BY n.first_seen_at, n.notice_id

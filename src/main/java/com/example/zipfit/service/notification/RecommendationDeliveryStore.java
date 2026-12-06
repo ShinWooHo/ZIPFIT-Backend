@@ -52,7 +52,8 @@ public class RecommendationDeliveryStore {
                 LEFT JOIN notification_log m ON m.user_id = :userId AND m.notice_id = n.notice_id
                      AND m.noti_type = 'REC_REMINDER' AND m.status = 'SENT'
                 WHERE n.extract_status = 'APPROVED'
-                  AND (n.status IS NULL OR n.status <> '접수마감')
+                     AND (n.ais_tp_cd IS NULL OR n.ais_tp_cd IN ('07', '10', '17', '26', '42', '48', '51'))
+                     AND (n.status IS NULL OR n.status <> '접수마감')
                      AND (n.apply_end_date IS NULL OR n.apply_end_date >= :today)
                      AND (n.close_date IS NULL OR n.close_date >= :today)
                 """).param("userId", userId).param("today", today)
