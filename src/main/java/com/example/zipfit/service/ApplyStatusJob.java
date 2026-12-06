@@ -28,7 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * LH 공지사항에서 신청(접수)현황 글을 찾아 첨부 pdf의 숫자를 공고에 붙인다.
  * 실시간 경쟁률이 아니다: LH가 접수일 전후로 글을 올릴 때만 생기고, 올리지 않는 공고는 숫자가 없다.
- * 관리자가 직접 실행한다(글 1건마다 LH 요청 2번과 Claude 호출 1번).
+ * 예약 실행(NoticeScheduler)이 1시간마다 부르고, 관리자가 직접 실행할 수도 있다(글 1건마다 LH 요청 2번과 Claude 호출 1번).
  */
 @Slf4j
 @Service
@@ -139,12 +139,20 @@ public class ApplyStatusJob {
         return all;
     }
 
-    // 임대주택 글이고, 제목이 신청현황 모양이고, 첨부가 있는 글만
+    // 임대주택 글이고, 제목이 신청현황 모양이고, 첨부가 있는 글만. 서비스가 다루지 않는 유형의 글은 읽지 않는다
     static boolean isStatusPost(Post post) {
         String type = post.housingType() == null ? "" : post.housingType();
         return post.hasFile() && (type.contains("임대") || type.contains("행복주택"))
                 && !type.contains("상가") && !type.contains("용지")
+                && !isUntargetedType(type)
                 && STATUS_TITLE.matcher(post.title()).find();
+    }
+
+    // 영구임대·공공임대(5년·10년·50년)·집주인임대 글. 이 유형 공고는 단지 정보를 받지 않아 숫자를 붙일 공고가 없다
+    // 통합공공임대는 다루는 유형이라 남긴다
+    static boolean isUntargetedType(String type) {
+        return type.contains("영구임대") || type.contains("집주인")
+                || (type.contains("공공임대") && !type.contains("통합"));
     }
 
     private record Handled(String result, int rows, int inputTokens, int outputTokens) {
