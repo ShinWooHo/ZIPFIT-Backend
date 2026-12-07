@@ -90,11 +90,16 @@ public class NoticeRuleReviewService {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         List<ShNoticeDetails.Supply> supplies = details.supplies().stream().map(supply -> {
-            if (supply == null || (supply.supplyCount() != null && supply.supplyCount() < 0)) {
+            if (supply == null) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+            // AI 추출은 호수를 모르면 -1을 넣음 (추출 형식이 숫자만 받음) → '모름'(null)으로 저장
+            Integer count = Integer.valueOf(-1).equals(supply.supplyCount()) ? null : supply.supplyCount();
+            if (count != null && count < 0) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT);
             }
             var row = new ShNoticeDetails.Supply(clean(supply.complexName(), 100), clean(supply.location(), 200),
-                    clean(supply.houseType(), 200), supply.supplyCount(), null, 0);
+                    clean(supply.houseType(), 200), count, null, 0);
             if (row.complexName() == null && row.location() == null && row.houseType() == null) {
                 throw new BusinessException(ErrorCode.INVALID_INPUT);
             }
