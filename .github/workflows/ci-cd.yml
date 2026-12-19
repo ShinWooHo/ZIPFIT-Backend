@@ -112,7 +112,7 @@ jobs:
       group: deploy-backend
       cancel-in-progress: false
     env:
-      DEPLOY_DIR: /home/ubuntu/zipfit
+      DEPLOY_DIR: /home/wooho/zipfit
     steps:
       # build 잡이 올린 app.jar 받기
       - uses: actions/download-artifact@v8
@@ -132,7 +132,7 @@ jobs:
       - name: 켜졌는지 확인
         run: |
           for i in $(seq 1 36); do
-            if curl -fsS http://localhost:8080/api/health; then echo; echo "배포 성공"; exit 0; fi
+            if curl -fsS http://127.0.0.1:8081/api/api/health; then echo; echo "배포 성공"; exit 0; fi
             sleep 5
           done
           echo "3분 안에 켜지지 않았어요. 마지막 로그:"
